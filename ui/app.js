@@ -1,8 +1,8 @@
 import * as db from './db.js';
 import {
-  CATEGORIES, DEFAULT_MIN, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode,
+  CATEGORIES, DEFAULT_MIN, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame,
   groupByCategory, isShared, itemsOf, matches, nameFromOpenFoodFacts, normalize, peopleOf, shoppingList, sortPantries,
-  statusOf, summaryOf,
+  statusOf, summaryOf, typeOf,
 } from './pantry.js';
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, openUrl } from './updates.js';
 
@@ -531,6 +531,7 @@ function onScanned(raw) {
   const code = cleanBarcode(raw);
   if (!code) return;
   const now = Date.now();
+  if (lookingUp) return;
   if (code === lastCode.code && now - lastCode.at < SAME_CODE_MS) {
     lastCode.at = now;
     return;
@@ -542,7 +543,21 @@ function onScanned(raw) {
 $('#scan-start').addEventListener('click', startScan);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopScan(); });
 
-/** Un código leído o escrito: si se conoce, usa o compra una unidad; si no, pregunta qué es. */
+/** Mientras se averigua qué es un código nuevo no se leen otros. */
+let lookingUp = false;
+
+/** Un código nuevo de algo que ya está en la alacena (otra marca): se guarda en ese producto y se usa o compra. */
+async function moveSame(product, code) {
+  await db.addBarcode(movePantry, product.id, code);
+  const result = await moveOne(product.id);
+  setScanHint(result ? `${product.name} ${moveMode === 'use' ? '−1' : '+1'}` : `${product.name} ya está en 0`);
+  navigator.vibrate?.(40);
+}
+
+/**
+ * Un código leído o escrito: si se conoce, usa o compra una unidad. Si no, averigua qué es: si ya hay de eso en la
+ * alacena (de cualquier marca) lo suma ahí; si no, pregunta.
+ */
 async function handleCode(code) {
   const product = findByBarcode(data, code, movePantry);
   if (product) {
@@ -554,7 +569,10 @@ async function handleCode(code) {
   // Lo conoce otra alacena: al comprar, se suma a esta; al usar, no hay de dónde descontar.
   const other = findByBarcode(data, code, movePantry, { anywhere: true });
   if (other) {
-    if (moveMode === 'buy') {
+    const same = findSame(data, other.name, movePantry);
+    if (same) {
+      await moveSame(same, code);
+    } else if (moveMode === 'buy') {
       await buyFromElsewhere(other);
       setScanHint(`${other.name} +1`);
       navigator.vibrate?.(40);
@@ -564,11 +582,34 @@ async function handleCode(code) {
     }
     return;
   }
-  await stopScan();
+  if (lookingUp) return;
+  const [mode, pantry] = [moveMode, movePantry];
+  let found = null;
+  lookingUp = true;
+  setScanHint('Buscando qué es…');
+  if (!scanning) showToast('Buscando qué es…');
+  try {
+    found = await lookupName(code);
+  } finally {
+    lookingUp = false;
+    lastCode = { code, at: Date.now() };
+  }
+  // Se cerró o se cambió algo mientras buscaba: no se carga nada.
+  if (!$('#move-dialog').open || mode !== moveMode || pantry !== movePantry) {
+    if (scanning) setScanHint('Apuntá al código de barras');
+    return;
+  }
   moveQuery = '';
   $('#move-search').value = '';
+  const same = found && findSame(data, found, movePantry);
+  if (same) {
+    await moveSame(same, code);
+    return;
+  }
+  await stopScan();
   if (moveMode === 'buy') {
-    newProduct({ pantry: movePantry, barcode: code, units: 1, fromMove: true });
+    const type = found && typeOf(found);
+    newProduct({ pantry: movePantry, name: type?.name ?? found ?? '', category: type?.category ?? '', barcode: code, units: 1, fromMove: true });
   } else {
     pickProductFor(code);
   }
@@ -646,8 +687,8 @@ function openProduct(productId, pantry) {
   openDialog($('#product-dialog'));
 }
 
-function newProduct({ pantry, name = '', barcode = null, units = 1, fromMove = false }) {
-  editing = { productId: null, pantry, barcode, fromMove, units, min: DEFAULT_MIN, category: '' };
+function newProduct({ pantry, name = '', category = '', barcode = null, units = 1, fromMove = false }) {
+  editing = { productId: null, pantry, barcode, fromMove, units, min: DEFAULT_MIN, category };
   $('#product-dialog h2').textContent = 'Producto nuevo';
   $('#product-name').value = name;
   $('#product-name').placeholder = 'Yerba 1 kg';
@@ -656,19 +697,7 @@ function newProduct({ pantry, name = '', barcode = null, units = 1, fromMove = f
   $('#product-danger').hidden = true;
   renderProductForm();
   openDialog($('#product-dialog'));
-  if (barcode && !name) {
-    // Mientras busca el nombre en Open Food Facts, se puede ir escribiendo.
-    $('#product-name').placeholder = 'Buscando el nombre…';
-    const asked = editing;
-    lookupName(barcode).then((found) => {
-      if (editing !== asked) return;
-      $('#product-name').placeholder = 'Yerba 1 kg';
-      if (found && !$('#product-name').value.trim()) $('#product-name').value = found;
-      if (!found) $('#product-error').textContent = '';
-    });
-  } else {
-    $('#product-name').focus();
-  }
+  if (!name) $('#product-name').focus();
 }
 
 $('#product-dialog').querySelectorAll('.stepper').forEach((stepper) => {
@@ -690,8 +719,34 @@ $('#product-form').addEventListener('submit', async (event) => {
   }
   const current = editing;
   if (current.productId) {
+    // Ponerle el nombre de otro producto de la alacena los une: unidades y códigos juntos.
+    const twin = data.items.find((i) => i.pantry === current.pantry && i.id !== current.productId && normalize(i.name) === normalize(name));
+    if (twin) {
+      for (const code of productById(current.productId).barcodes ?? []) await db.addBarcode(current.pantry, twin.id, code);
+      if (current.units) await db.changeStock(current.pantry, twin.id, current.units);
+      await db.deleteItem(current.pantry, current.productId);
+      $('#product-dialog').close();
+      showToast(`Quedaron juntos en ${twin.name}`);
+      if ($('#move-dialog').open) renderMove();
+      return;
+    }
     await db.updateItem(current.pantry, current.productId, { name, category: current.category, units: current.units, min: current.min });
   } else {
+    // Con código, otra marca de algo que ya está suma ahí; escrito a mano, solo si se llama igual.
+    const same = findSame(data, name, current.pantry);
+    if (same && (current.barcode || normalize(same.name) === normalize(name))) {
+      if (current.barcode) await db.addBarcode(current.pantry, same.id, current.barcode);
+      if (current.units) await db.changeStock(current.pantry, same.id, current.units);
+      if (current.fromMove) {
+        if (current.units) logMove(same.id, current.units);
+        moveQuery = '';
+        $('#move-search').value = '';
+      }
+      $('#product-dialog').close();
+      showToast(`${same.name}: +${current.units}`);
+      if ($('#move-dialog').open) renderMove();
+      return;
+    }
     const barcodes = current.barcode ? [current.barcode] : [];
     const id = await db.createItem(current.pantry, { name, category: current.category, barcodes, units: current.units, min: current.min });
     if (current.fromMove) {

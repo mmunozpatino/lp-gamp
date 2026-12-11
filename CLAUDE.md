@@ -35,7 +35,10 @@ dorado para "queda poco" y rojo para "sin stock".
   con "Deshacer". Abajo, "Usé" y "Compré".
 - Usé / Compré (`#move-dialog`): el mismo diálogo con interruptor. Escáner (solo en la app), buscador, favoritos (Usé;
   mantener apretado = se terminó) o lo que faltaba (Compré), y "Esta vez" con lo cargado.
-- Código desconocido: al comprar, alta de producto con el nombre de Open Food Facts; al usar, elegir de qué producto es.
+- **La marca no importa** (decisión de la usuaria): dos leches de distintas marcas son "Leche". Un código desconocido
+  se busca en Open Food Facts; `typeOf` (lista `TYPES` de `ui/pantry.js`) dice qué es y `findSame` encuentra el
+  producto de la alacena: se guarda el código ahí y suma o resta sin preguntar. Si no hay de eso: al comprar, alta con
+  el tipo como nombre; al usar, elegir de qué producto es. Ponerle a un producto el nombre de otro los une.
 - Escáner: `@capacitor-mlkit/barcode-scanning` con `startScan` (la cámara va detrás de la página: clase `scanning` en
   `<html>` deja transparente lo necesario). El mismo código dentro de 1,8 s es la misma lectura.
 - Login en Android: `@capacitor-firebase/authentication` con `skipNativeAuth` (selector de cuentas de Android) y el

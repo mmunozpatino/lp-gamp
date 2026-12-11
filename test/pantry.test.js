@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  changeUnits, cleanBarcode, cleanEmail, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode,
+  changeUnits, cleanBarcode, cleanEmail, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame, typeOf,
   groupByCategory, isShared, itemsOf, matches, nameFromOpenFoodFacts, peopleOf, shoppingList, statusOf, summaryOf,
 } from '../ui/pantry.js';
 
@@ -107,4 +107,27 @@ test('nombre desde Open Food Facts', () => {
     'Leche La Serenísima');
   assert.equal(nameFromOpenFoodFacts({ status: 0 }), null);
   assert.equal(nameFromOpenFoodFacts({ status: 1, product: { brands: 'X' } }), null);
+});
+
+test('qué es un producto, sin importar la marca', () => {
+  const type = (text) => typeOf(text)?.name ?? null;
+  assert.equal(type('Leche La Serenísima 1 L'), 'Leche');
+  assert.equal(type('Sancor Leche descremada'), 'Leche');
+  assert.equal(type('Yerba mate suave Playadito 1 kg'), 'Yerba');
+  assert.equal(type('Taragüí yerba con palo'), 'Yerba');
+  assert.equal(type('Dulce de leche Ilolay'), 'Dulce de leche');
+  assert.equal(type('Leche en polvo Nido'), 'Leche en polvo');
+  assert.equal(type('Chocolate con leche'), null);
+  assert.equal(type('Galletitas con sal'), 'Galletitas');
+  assert.equal(type('Arroz con leche'), 'Arroz con leche');
+  assert.equal(type('Té verde'), 'Té');
+  assert.equal(type('Coca-Cola'), null);
+});
+
+test('otra marca es el mismo producto de la alacena', () => {
+  assert.equal(findSame(data, 'Leche Sancor 1 L', 'casa').id, 'leche');
+  assert.equal(findSame(data, 'Yerba mate Taragüí', 'casa').id, 'yerba');
+  assert.equal(findSame(data, 'Dulce de leche', 'casa'), null);
+  assert.equal(findSame(data, 'jabon', 'casa').id, 'jabon');
+  assert.equal(findSame(data, 'Leche Sancor', 'ofi'), null);
 });

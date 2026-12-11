@@ -194,3 +194,108 @@ export function nameFromOpenFoodFacts(json) {
   if (quantity && !normalize(name).includes(normalize(quantity))) parts.push(quantity);
   return cleanName(parts.join(' '));
 }
+
+// ---------- Tipos de producto: la marca no importa ----------
+
+/**
+ * Qué es un producto sin importar la marca: [nombre, categoría, palabras]. Lo que de verdad es otra cosa va aparte
+ * ("dulce de leche" no es "leche"). Las palabras van sin tildes.
+ */
+const TYPES = [
+  ['Yerba', 'Infusiones', ['yerba', 'yerba mate']],
+  ['Mate cocido', 'Infusiones', ['mate cocido']],
+  ['Café', 'Infusiones', ['cafe']],
+  ['Té', 'Infusiones', ['te']],
+  ['Leche', 'Lácteos', ['leche']],
+  ['Leche en polvo', 'Lácteos', ['leche en polvo', 'leche entera en polvo', 'leche descremada en polvo']],
+  ['Leche condensada', 'Lácteos', ['leche condensada']],
+  ['Leche chocolatada', 'Lácteos', ['leche chocolatada', 'chocolatada']],
+  ['Leche de coco', 'Almacén', ['leche de coco']],
+  ['Leche de almendras', 'Bebidas', ['leche de almendras', 'leche de almendra']],
+  ['Crema de leche', 'Lácteos', ['crema de leche']],
+  ['Dulce de leche', 'Desayuno', ['dulce de leche']],
+  ['Arroz con leche', 'Lácteos', ['arroz con leche']],
+  ['Yogur', 'Lácteos', ['yogur', 'yogurt', 'yoghurt']],
+  ['Queso crema', 'Lácteos', ['queso crema']],
+  ['Queso rallado', 'Lácteos', ['queso rallado']],
+  ['Queso', 'Lácteos', ['queso']],
+  ['Manteca', 'Lácteos', ['manteca']],
+  ['Margarina', 'Lácteos', ['margarina']],
+  ['Arroz', 'Almacén', ['arroz']],
+  ['Harina', 'Almacén', ['harina']],
+  ['Harina leudante', 'Almacén', ['harina leudante', 'harina de trigo leudante']],
+  ['Harina integral', 'Almacén', ['harina integral', 'harina de trigo integral']],
+  ['Harina de maíz', 'Almacén', ['harina de maiz']],
+  ['Polenta', 'Almacén', ['polenta']],
+  ['Fideos', 'Almacén', ['fideos', 'fideo', 'spaghetti', 'espagueti', 'tallarines', 'tirabuzon', 'mostachol']],
+  ['Azúcar', 'Almacén', ['azucar']],
+  ['Azúcar impalpable', 'Almacén', ['azucar impalpable']],
+  ['Edulcorante', 'Almacén', ['edulcorante']],
+  ['Aceite', 'Almacén', ['aceite']],
+  ['Aceite de oliva', 'Almacén', ['aceite de oliva', 'aceite de oliva extra virgen']],
+  ['Lentejas', 'Almacén', ['lentejas']],
+  ['Garbanzos', 'Almacén', ['garbanzos']],
+  ['Porotos', 'Almacén', ['porotos']],
+  ['Avena', 'Desayuno', ['avena']],
+  ['Pan rallado', 'Almacén', ['pan rallado']],
+  ['Pan', 'Almacén', ['pan']],
+  ['Galletitas', 'Almacén', ['galletitas', 'galletita', 'galletas']],
+  ['Sal', 'Condimentos', ['sal']],
+  ['Vinagre', 'Condimentos', ['vinagre']],
+  ['Mayonesa', 'Condimentos', ['mayonesa']],
+  ['Ketchup', 'Condimentos', ['ketchup']],
+  ['Mostaza', 'Condimentos', ['mostaza']],
+  ['Puré de tomate', 'Conservas', ['pure de tomate', 'pure de tomates']],
+  ['Salsa de tomate', 'Conservas', ['salsa de tomate']],
+  ['Tomate en lata', 'Conservas', ['tomate perita', 'tomates peritas', 'tomate cubeteado']],
+  ['Atún', 'Conservas', ['atun']],
+  ['Arvejas', 'Conservas', ['arvejas']],
+  ['Choclo', 'Conservas', ['choclo']],
+  ['Mermelada', 'Desayuno', ['mermelada']],
+  ['Miel', 'Desayuno', ['miel']],
+  ['Cacao', 'Desayuno', ['cacao', 'cacao en polvo']],
+  ['Huevos', 'Frescos', ['huevos']],
+  ['Agua', 'Bebidas', ['agua mineral', 'agua de mesa']],
+  ['Gaseosa', 'Bebidas', ['gaseosa']],
+  ['Cerveza', 'Bebidas', ['cerveza']],
+  ['Vino', 'Bebidas', ['vino']],
+  ['Lavandina', 'Limpieza', ['lavandina']],
+  ['Detergente', 'Limpieza', ['detergente']],
+  ['Papel higiénico', 'Higiene', ['papel higienico']],
+  ['Rollo de cocina', 'Limpieza', ['rollo de cocina']],
+  ['Shampoo', 'Higiene', ['shampoo', 'champu']],
+  ['Acondicionador', 'Higiene', ['acondicionador']],
+  ['Pasta dental', 'Higiene', ['pasta dental', 'crema dental', 'dentifrico']],
+];
+const TYPE_WORDS = TYPES.flatMap(([name, category, words]) => words.map((w) => ({ name, category, words: w.split(' ') })));
+/** "Galletitas con sal" no es sal: una palabra después de estas no dice qué es el producto. */
+const JOINERS = new Set(['con', 'de', 'del', 'sin', 'para', 'sabor', 'a', 'al', 'y', 'e']);
+
+/** Qué es según el nombre: { name, category } ("Leche La Serenísima 1 L" → Leche), o null si no se reconoce. */
+export function typeOf(text) {
+  const words = normalize(text).split(/[^a-z0-9ñ]+/).filter(Boolean);
+  for (let i = 0; i < words.length; i += 1) {
+    if (i && JOINERS.has(words[i - 1])) continue;
+    const found = TYPE_WORDS
+      .filter((type) => type.words.every((word, n) => words[i + n] === word))
+      .sort((a, b) => b.words.length - a.words.length)[0];
+    if (found) return { name: found.name, category: found.category };
+  }
+  return null;
+}
+
+/**
+ * El producto de esta alacena que es lo mismo que `name`, sin importar la marca, o null. Primero el que se llama
+ * igual; si no, uno del mismo tipo (el que se llama como el tipo, o el más usado).
+ */
+export function findSame(data, name, pantryId) {
+  const items = data.items.filter((i) => i.pantry === pantryId);
+  const exact = items.find((i) => normalize(i.name) === normalize(name));
+  if (exact) return exact;
+  const type = typeOf(name);
+  if (!type) return null;
+  return items
+    .filter((i) => typeOf(i.name)?.name === type.name)
+    .sort((a, b) => (normalize(b.name) === normalize(type.name)) - (normalize(a.name) === normalize(type.name))
+      || (b.uses ?? 0) - (a.uses ?? 0))[0] ?? null;
+}
