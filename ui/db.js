@@ -1,0 +1,374 @@
+// Dónde se guardan los datos. Con la configuración de Firebase (firebase-config.js): en Firestore, con login de
+// Google; funciona sin conexión y se sincroniza solo. Sin configuración: modo de prueba, en este dispositivo
+// (localStorage), con un usuario de prueba.
+//
+// En Firestore:
+//   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email } }, invites: [mail] }
+//   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, createdAt }
+// Cada alacena se comparte por separado: la leen y la editan sus `members` (ver firestore.rules). Invitar es sumar
+// un mail de Google a `invites`; quien entra con ese mail la ve en "Te invitaron" y al aceptar pasa a `members`.
+//
+// La pantalla recibe { pantries, items, invitations } con subscribe(fn) y nunca escribe directo: usa las
+// operaciones de abajo.
+
+import { firebaseConfig } from './firebase-config.js';
+import { DEFAULT_MIN, changeUnits, cleanBarcode, cleanEmail, cleanName } from './pantry.js';
+
+const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[-.]/g, '').slice(0, 20);
+
+export const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
+export const demoMode = !firebaseConfig;
+
+let lib = null;
+let backend = null;
+let me = null; // { uid, name, email }
+const empty = () => ({ pantries: [], items: [], invitations: [] });
+let data = empty();
+const listeners = new Set();
+
+function emit() {
+  for (const fn of listeners) fn(data);
+}
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  fn(data);
+  return () => listeners.delete(fn);
+}
+
+export const current = () => data;
+export const currentUser = () => me;
+
+// Cambios de campos que no pisan lo que escribió otra persona: sumar, agregar o sacar de una lista, borrar.
+const inc = (n) => ({ __op: 'inc', n });
+const union = (...values) => ({ __op: 'union', values });
+const remove = (...values) => ({ __op: 'remove', values });
+const drop = () => ({ __op: 'delete' });
+
+// Una escritura: { type: 'set' | 'update' | 'delete', pantry, item?, doc? }. Sin `item`, es la alacena.
+
+// ---------- Modo de prueba ----------
+
+const LOCAL_KEY = 'lp-gamp:datos-v2';
+
+function applyField(target, key, value) {
+  const parts = key.split('.');
+  const last = parts.pop();
+  let node = target;
+  for (const part of parts) node = node[part] = { ...(node[part] ?? {}) };
+  if (value?.__op === 'inc') node[last] = (Number(node[last]) || 0) + value.n;
+  else if (value?.__op === 'union') node[last] = [...new Set([...(node[last] ?? []), ...value.values])];
+  else if (value?.__op === 'remove') node[last] = (node[last] ?? []).filter((v) => !value.values.includes(v));
+  else if (value?.__op === 'delete') delete node[last];
+  else node[last] = value;
+}
+
+function localBackend() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(LOCAL_KEY));
+  } catch { /* datos rotos: empieza de cero */ }
+  // Todo lo guardado; la pantalla ve, como en Firestore, solo sus alacenas y las invitaciones a su mail.
+  let all = { pantries: saved?.pantries ?? [], items: saved?.items ?? [] };
+  const show = () => {
+    const pantries = all.pantries.filter((p) => (p.members ?? []).includes(me.uid));
+    const visible = new Set(pantries.map((p) => p.id));
+    data = {
+      pantries,
+      items: all.items.filter((i) => visible.has(i.pantry)),
+      invitations: all.pantries.filter((p) => !visible.has(p.id) && (p.invites ?? []).includes(me.email)),
+    };
+    emit();
+  };
+  show();
+  return {
+    async write(ops) {
+      let { pantries, items } = all;
+      for (const { type, pantry, item, doc } of ops) {
+        const list = item ? items : pantries;
+        const id = item ?? pantry;
+        const index = list.findIndex((d) => d.id === id && (!item || d.pantry === pantry));
+        const next = list.slice();
+        if (type === 'delete') {
+          if (index !== -1) next.splice(index, 1);
+        } else if (type === 'set') {
+          const value = { ...doc, id, ...(item ? { pantry } : {}) };
+          if (index === -1) next.push(value); else next[index] = value;
+        } else if (index !== -1) {
+          const value = structuredClone(next[index]);
+          for (const [key, field] of Object.entries(doc)) applyField(value, key, field);
+          next[index] = value;
+        }
+        if (item) items = next; else pantries = next;
+      }
+      all = { pantries, items };
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(all));
+      show();
+    },
+  };
+}
+
+// ---------- Firestore ----------
+
+function toFirestore(doc) {
+  const out = {};
+  for (const [key, value] of Object.entries(doc)) {
+    if (value?.__op === 'inc') out[key] = lib.increment(value.n);
+    else if (value?.__op === 'union') out[key] = lib.arrayUnion(...value.values);
+    else if (value?.__op === 'remove') out[key] = lib.arrayRemove(...value.values);
+    else if (value?.__op === 'delete') out[key] = lib.deleteField();
+    else out[key] = value;
+  }
+  return out;
+}
+
+function firestoreBackend(db, user) {
+  const itemListeners = new Map(); // alacena -> cancelar
+  const itemsByPantry = new Map();
+  const update = () => {
+    data = { ...data, items: [...itemsByPantry.values()].flat() };
+    emit();
+  };
+
+  let resolveReady;
+  const ready = new Promise((resolve) => { resolveReady = resolve; });
+  const firstItems = new Map(); // alacena -> promesa de su primera lectura
+
+  const watchItems = (pantryId) => {
+    let resolveFirst;
+    firstItems.set(pantryId, new Promise((resolve) => { resolveFirst = resolve; }));
+    itemListeners.set(pantryId, lib.onSnapshot(lib.collection(db, 'pantries', pantryId, 'items'), (snapshot) => {
+      const items = snapshot.docs.map((d) => ({ ...d.data(), id: d.id, pantry: pantryId }));
+      itemsByPantry.set(pantryId, items);
+      resolveFirst();
+      update();
+      // Dos personas usaron lo último a la vez: no queda en negativo.
+      for (const item of items) {
+        if (Number(item.units) < 0 && !snapshot.metadata.hasPendingWrites) {
+          backend?.write([{ type: 'update', pantry: pantryId, item: item.id, doc: { units: 0 } }]);
+        }
+      }
+    }, () => resolveFirst()));
+  };
+
+  const stopPantry = (pantryId) => {
+    itemListeners.get(pantryId)?.();
+    itemListeners.delete(pantryId);
+    itemsByPantry.delete(pantryId);
+    firstItems.delete(pantryId);
+  };
+
+  const pantriesQuery = lib.query(lib.collection(db, 'pantries'), lib.where('members', 'array-contains', user.uid));
+  const stopPantries = lib.onSnapshot(pantriesQuery, async (snapshot) => {
+    const pantries = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+    const ids = new Set(pantries.map((p) => p.id));
+    for (const id of [...itemListeners.keys()]) if (!ids.has(id)) stopPantry(id);
+    for (const id of ids) if (!itemListeners.has(id)) watchItems(id);
+    data = { ...data, pantries };
+    update();
+    await Promise.all(firstItems.values());
+    resolveReady();
+  }, (error) => {
+    console.error('Firestore', error);
+    resolveReady();
+  });
+
+  const invitesQuery = lib.query(lib.collection(db, 'pantries'), lib.where('invites', 'array-contains', user.email));
+  const stopInvites = user.email ? lib.onSnapshot(invitesQuery, (snapshot) => {
+    data = { ...data, invitations: snapshot.docs.map((d) => ({ ...d.data(), id: d.id })).filter((p) => !(p.members ?? []).includes(user.uid)) };
+    emit();
+  }, (error) => console.error('Firestore', error)) : () => {};
+
+  return {
+    ready,
+    async write(ops) {
+      const batch = lib.writeBatch(db);
+      for (const { type, pantry, item, doc } of ops) {
+        const ref = item ? lib.doc(db, 'pantries', pantry, 'items', item) : lib.doc(db, 'pantries', pantry);
+        if (type === 'delete') batch.delete(ref);
+        else if (type === 'set') batch.set(ref, toFirestore(doc));
+        else batch.update(ref, toFirestore(doc));
+      }
+      // Sin conexión, la promesa no termina hasta que se sincroniza; el cambio ya se ve por los listeners.
+      batch.commit().catch((error) => console.error('Firestore', error));
+    },
+    stop() {
+      stopPantries();
+      stopInvites();
+      for (const id of [...itemListeners.keys()]) stopPantry(id);
+    },
+  };
+}
+
+// ---------- Sesión ----------
+
+let auth = null;
+let db = null;
+
+/**
+ * Arranca. onUser(user | null) se llama al entrar y al salir: { uid, name, email, demo }. En modo de prueba entra
+ * enseguida con un usuario de prueba.
+ */
+export async function start(onUser) {
+  if (demoMode) {
+    me = { uid: 'demo', name: 'Modo de prueba', email: 'prueba@lp-gamp.test', demo: true };
+    backend = localBackend();
+    onUser(me);
+    return;
+  }
+  lib = await import('./vendor/lib.js');
+  const app = lib.initializeApp(firebaseConfig);
+  auth = lib.initializeAuth(app, {
+    persistence: [lib.indexedDBLocalPersistence, lib.browserLocalPersistence],
+    ...(isNative() ? {} : { popupRedirectResolver: lib.browserPopupRedirectResolver }),
+  });
+  db = lib.initializeFirestore(app, { localCache: lib.persistentLocalCache({ tabManager: lib.persistentMultipleTabManager() }) });
+  lib.onAuthStateChanged(auth, async (user) => {
+    backend?.stop?.();
+    backend = null;
+    data = empty();
+    if (!user) {
+      me = null;
+      onUser(null);
+      return;
+    }
+    me = { uid: user.uid, name: user.displayName || user.email || 'Sin nombre', email: (user.email ?? '').toLowerCase(), photo: user.photoURL ?? '' };
+    backend = firestoreBackend(db, me);
+    await backend.ready;
+    onUser(me);
+  });
+}
+
+/** Login con Google: en el celular, el selector de cuentas de Android; en la web, la ventana de Google. */
+export async function signIn() {
+  if (isNative()) {
+    const result = await lib.FirebaseAuthentication.signInWithGoogle();
+    const idToken = result?.credential?.idToken;
+    if (!idToken) throw new Error('Google no devolvió la cuenta.');
+    await lib.signInWithCredential(auth, lib.GoogleAuthProvider.credential(idToken));
+  } else {
+    await lib.signInWithPopup(auth, new lib.GoogleAuthProvider());
+  }
+}
+
+export async function signOutUser() {
+  if (demoMode) return;
+  if (isNative()) await lib.FirebaseAuthentication.signOut().catch(() => {});
+  await lib.signOut(auth);
+}
+
+// ---------- Alacenas y personas ----------
+
+const write = (ops) => backend.write(ops);
+const strip = ({ id, ...rest }) => rest;
+const myInfo = () => ({ name: me.name, email: me.email });
+const itemById = (pantry, id) => data.items.find((i) => i.pantry === pantry && i.id === id);
+
+export async function createPantry(name) {
+  const id = newId();
+  await write([{
+    type: 'set',
+    pantry: id,
+    doc: { name: cleanName(name) || 'Alacena', owner: me.uid, members: [me.uid], people: { [me.uid]: myInfo() }, invites: [], createdAt: Date.now() },
+  }]);
+  return id;
+}
+
+export function renamePantry(id, name) {
+  if (cleanName(name)) return write([{ type: 'update', pantry: id, doc: { name: cleanName(name) } }]);
+}
+
+/** Borra la alacena con todo lo que tiene (solo quien la creó). */
+export function deletePantry(id) {
+  return write([
+    ...data.items.filter((i) => i.pantry === id).map((i) => ({ type: 'delete', pantry: id, item: i.id })),
+    { type: 'delete', pantry: id },
+  ]);
+}
+
+/** Invita un mail de Google. Devuelve el mail limpio, o null si no parece un mail. */
+export async function invite(pantryId, email) {
+  const clean = cleanEmail(email);
+  if (!clean) return null;
+  await write([{ type: 'update', pantry: pantryId, doc: { invites: union(clean) } }]);
+  return clean;
+}
+
+export function cancelInvite(pantryId, email) {
+  return write([{ type: 'update', pantry: pantryId, doc: { invites: remove(email) } }]);
+}
+
+/** Saca a alguien de la alacena (quien la creó), o se va uno mismo. */
+export function removeMember(pantryId, uid) {
+  return write([{ type: 'update', pantry: pantryId, doc: { members: remove(uid), [`people.${uid}`]: drop() } }]);
+}
+
+export const leavePantry = (pantryId) => removeMember(pantryId, me.uid);
+
+export function acceptInvite(pantryId) {
+  return write([{ type: 'update', pantry: pantryId, doc: { members: union(me.uid), invites: remove(me.email), [`people.${me.uid}`]: myInfo() } }]);
+}
+
+export function declineInvite(pantryId) {
+  return write([{ type: 'update', pantry: pantryId, doc: { invites: remove(me.email) } }]);
+}
+
+// ---------- Productos ----------
+
+/** Crea un producto en la alacena. Devuelve su id. */
+export async function createItem(pantry, { name, category = '', barcodes = [], units = 0, min = DEFAULT_MIN }) {
+  const id = newId();
+  const codes = [...new Set(barcodes.map(cleanBarcode).filter(Boolean))];
+  await write([{
+    type: 'set',
+    pantry,
+    item: id,
+    doc: { pantry, name: cleanName(name), category, barcodes: codes, units, min, uses: 0, createdAt: Date.now() },
+  }]);
+  return id;
+}
+
+export function updateItem(pantry, id, changes) {
+  const doc = { ...changes };
+  if (doc.name !== undefined) doc.name = cleanName(doc.name) || itemById(pantry, id)?.name || 'Producto';
+  return write([{ type: 'update', pantry, item: id, doc }]);
+}
+
+/** Un código es de un solo producto en cada alacena: si lo tenía otro, se lo saca. */
+export function addBarcode(pantry, id, code) {
+  const clean = cleanBarcode(code);
+  if (!clean) return undefined;
+  const ops = data.items
+    .filter((i) => i.pantry === pantry && i.id !== id && (i.barcodes ?? []).includes(clean))
+    .map((i) => ({ type: 'update', pantry, item: i.id, doc: { barcodes: remove(clean) } }));
+  ops.push({ type: 'update', pantry, item: id, doc: { barcodes: union(clean) } });
+  return write(ops);
+}
+
+export function removeBarcode(pantry, id, code) {
+  return write([{ type: 'update', pantry, item: id, doc: { barcodes: remove(code) } }]);
+}
+
+export function deleteItem(pantry, id) {
+  return write([{ type: 'delete', pantry, item: id }]);
+}
+
+/** Vuelve a poner un producto como estaba (para "Deshacer"). */
+export function restoreItem(previous) {
+  return write([{ type: 'set', pantry: previous.pantry, item: previous.id, doc: strip(previous) }]);
+}
+
+/**
+ * Suma o resta unidades. Devuelve el producto anterior (para "Deshacer") y las unidades nuevas, o null si no cambió
+ * nada (usar algo que ya está en 0). Escribe sumas y no el total, así no pisa lo que cargó otra persona a la vez.
+ */
+export async function changeStock(pantry, id, delta) {
+  const previous = itemById(pantry, id);
+  if (!previous) return null;
+  const { units, uses, unitsDelta, usesDelta, changed } = changeUnits(previous, delta);
+  if (!changed) return null;
+  const doc = { units: inc(unitsDelta) };
+  if (usesDelta) doc.uses = inc(usesDelta);
+  await write([{ type: 'update', pantry, item: id, doc }]);
+  return { previous: { ...previous }, next: { ...previous, units, uses } };
+}

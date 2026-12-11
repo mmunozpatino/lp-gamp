@@ -1,0 +1,17 @@
+{
+  "appId": "ar.lp.gamp",
+  "appName": "LP Gamp",
+  "webDir": "ui",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "SystemBars": {
+      "style": "DEFAULT"
+    },
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// LP Gamp: cada alacena se comparte por separado.
+//   pantries/<alacena>             { name, owner, members: [uid], people: { uid: {...} }, invites: [mail] }
+//   pantries/<alacena>/items/<id>  los productos
+// Se pegan en la consola de Firebase > Firestore Database > Reglas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isMember(data) { return request.auth.uid in data.members; }
+    function added() { return request.resource.data.members.toSet().difference(resource.data.members.toSet()); }
+    function removed() { return resource.data.members.toSet().difference(request.resource.data.members.toSet()); }
+
+    match /pantries/{pantryId} {
+      // La ven sus personas y quien está invitado (para aceptar o rechazar).
+      allow read: if signedIn() && (isMember(resource.data) || myEmail() in resource.data.invites);
+
+      // Al crearla, la persona es la dueña y la única.
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members == [request.auth.uid];
+
+      allow update: if signedIn() && (
+        // Sus personas: nombre, invitaciones y salir. Nadie entra si no es aceptando; a otros solo los saca la dueña.
+        (isMember(resource.data)
+          && request.resource.data.owner == resource.data.owner
+          && added().size() == 0
+          && (resource.data.owner == request.auth.uid || removed().hasOnly([request.auth.uid])))
+        ||
+        // Quien está invitado: aceptar (entra solo ella) o rechazar. Saca su mail de las invitaciones y nada más.
+        (myEmail() in resource.data.invites
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'invites', 'people'])
+          && added().hasOnly([request.auth.uid])
+          && removed().size() == 0
+          && resource.data.invites.toSet().difference(request.resource.data.invites.toSet()) == [myEmail()].toSet()
+          && request.resource.data.invites.toSet().difference(resource.data.invites.toSet()).size() == 0
+          && request.resource.data.people.diff(resource.data.people).affectedKeys().hasOnly([request.auth.uid]))
+      );
+
+      // Borrarla: solo la dueña.
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /items/{itemId} {
+        allow read, write: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/pantries/$(pantryId)).data.members;
+      }
+    }
+  }
+}

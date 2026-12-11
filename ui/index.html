@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Afuera: Firebase (login de Google y Firestore) y Open Food Facts (nombre de un código nuevo). -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' https://apis.google.com https://*.firebaseapp.com https://www.gstatic.com; connect-src 'self' https://world.openfoodfacts.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self'">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#08090d">
+  <title>LP Gamp</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Entrar -->
+  <section id="login-view" class="login" hidden>
+    <img src="icon.svg" class="login-icon" alt="">
+    <h1>LP Gamp</h1>
+    <p class="login-text">El stock de tus alacenas, en el celular y en la web.</p>
+    <button id="sign-in" class="button primary large" type="button">Entrar con Google</button>
+    <p id="sign-in-error" class="hint error" aria-live="polite"></p>
+  </section>
+
+  <div id="loading-view" class="loading"><img src="icon.svg" class="login-icon" alt=""></div>
+
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <button id="pantry-button" class="pantry-button" type="button" aria-haspopup="dialog">
+        <img src="icon.svg" class="brand-icon" alt="">
+        <span class="pantry-text">
+          <span class="eyebrow">Alacena</span>
+          <span class="pantry-line">
+            <span id="pantry-name" class="pantry-name"></span>
+            <svg id="shared-mark" class="shared-mark" viewBox="0 0 24 24" aria-label="Compartida" hidden><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7.5 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM9 13c-3.3 0-7 1.6-7 4.5V20h14v-2.5C16 14.6 12.3 13 9 13zm7.5 0c-.6 0-1.3.1-2 .2 1.5 1 2.5 2.4 2.5 4.3V20h5v-2.5c0-2.9-2.9-4.5-5.5-4.5z"/></svg>
+          </span>
+        </span>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
+      </button>
+      <div class="topbar-actions">
+        <button id="open-shopping" class="icon-button badge-host" type="button" aria-label="Para comprar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.6 2H21l-2.6 8.2a2 2 0 0 1-1.9 1.4H8.4a2 2 0 0 1-1.9-1.5L3.6 4H2V2h3a1 1 0 0 1 1 .7L5.2 4z"/></svg>
+          <span id="shopping-badge" class="badge" hidden></span>
+        </button>
+        <button id="open-settings" class="icon-button" type="button" aria-label="Ajustes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <p id="demo-banner" class="banner" hidden>Modo de prueba: los datos quedan solo en este dispositivo.</p>
+      <div id="invitations" class="invitations"></div>
+      <div class="search-row">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+          <input id="search" type="search" placeholder="Buscar" autocomplete="off" enterkeyhint="search">
+        </label>
+      </div>
+      <div id="filters" class="chips" role="radiogroup" aria-label="Filtro"></div>
+      <div id="list" class="list"></div>
+      <div id="empty" class="empty" hidden></div>
+      <button id="add-product" class="button soft add-product" type="button">+ Agregar producto</button>
+    </main>
+
+    <footer class="bottom-bar">
+      <button id="open-use" class="button soft large" type="button"><span aria-hidden="true">−</span> Usé</button>
+      <button id="open-buy" class="button primary large" type="button"><span aria-hidden="true">+</span> Compré</button>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status">
+    <span id="toast-text"></span>
+    <button id="toast-undo" class="toast-undo" type="button">Deshacer</button>
+  </div>
+
+  <!-- Usé / Compré: escáner, buscador y favoritos -->
+  <dialog id="move-dialog" class="sheet move">
+    <header class="sheet-header">
+      <div id="mode-toggle" class="segmented" role="radiogroup" aria-label="Qué hacer">
+        <button type="button" data-mode="use" role="radio">Usé</button>
+        <button type="button" data-mode="buy" role="radio">Compré</button>
+      </div>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <button id="move-pantry" class="destination" type="button"></button>
+      <div id="scan-area" class="scan-area" hidden>
+        <div id="scan-window" class="scan-window">
+          <button id="scan-start" class="button soft" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2v14H3zm4 0h1v14H7zm3 0h2v14h-2zm4 0h1v14h-1zm3 0h1v14h-1zm3 0h1v14h-1z"/></svg>
+            Escanear
+          </button>
+          <p id="scan-hint" class="scan-hint" hidden></p>
+        </div>
+      </div>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+        <input id="move-search" type="search" placeholder="Buscar producto o código" autocomplete="off" enterkeyhint="search">
+      </label>
+      <div id="move-results"></div>
+      <div id="move-log-wrap" hidden>
+        <h3 class="section-title">Esta vez</h3>
+        <div id="move-log" class="rows card flat"></div>
+      </div>
+    </div>
+    <footer class="sheet-footer">
+      <button class="button primary large" data-close type="button">Listo</button>
+    </footer>
+  </dialog>
+
+  <!-- Ficha de un producto -->
+  <dialog id="product-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>Producto</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <form id="product-form" class="sheet-body" autocomplete="off">
+      <label class="field">
+        <span>Nombre</span>
+        <input id="product-name" required maxlength="80" placeholder="Yerba 1 kg">
+      </label>
+      <div class="field">
+        <span>Categoría</span>
+        <div id="product-categories" class="chips wrap" role="radiogroup" aria-label="Categoría"></div>
+      </div>
+      <div class="card steppers">
+        <div class="stepper-row">
+          <div><strong>Unidades</strong><p class="hint" id="product-pantry-hint"></p></div>
+          <div class="stepper" data-field="units">
+            <button type="button" data-step="-1" aria-label="Una menos">−</button>
+            <output id="product-units">0</output>
+            <button type="button" data-step="1" aria-label="Una más">+</button>
+          </div>
+        </div>
+        <div class="stepper-row">
+          <div><strong>Avisar cuando queden</strong><p class="hint">Ahí pasa a "Para comprar".</p></div>
+          <div class="stepper" data-field="min">
+            <button type="button" data-step="-1" aria-label="Uno menos">−</button>
+            <output id="product-min">0</output>
+            <button type="button" data-step="1" aria-label="Uno más">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="field" id="product-codes-field">
+        <span>Códigos de barras</span>
+        <div id="product-codes" class="codes"></div>
+      </div>
+      <p id="product-error" class="hint error"></p>
+      <div class="button-row">
+        <button id="product-save" class="button primary large grow" type="submit">Guardar</button>
+      </div>
+      <div id="product-danger" class="button-row danger-row">
+        <button id="product-delete" class="button small danger" type="button">Borrar de esta alacena</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Elegir a qué producto corresponde un código que no conocemos -->
+  <dialog id="pick-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>¿Qué producto es?</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <p id="pick-text" class="hint"></p>
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+        <input id="pick-search" type="search" placeholder="Buscar" autocomplete="off">
+      </label>
+      <div id="pick-results" class="rows card flat"></div>
+    </div>
+  </dialog>
+
+  <!-- Alacenas -->
+  <dialog id="pantries-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>Tus alacenas</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div id="pantries-invitations" class="invitations"></div>
+      <div id="pantries-list" class="pantries"></div>
+      <button id="new-pantry" class="dashed" type="button">+ Nueva alacena</button>
+    </div>
+  </dialog>
+
+  <!-- Una alacena: nombre, personas e invitaciones -->
+  <dialog id="pantry-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2 id="pantry-title"></h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div class="button-row">
+        <button id="pantry-rename" class="button small" type="button">Cambiar el nombre</button>
+      </div>
+      <h3 class="section-title">Personas</h3>
+      <p class="hint">Cada alacena se comparte por separado. Las personas de acá ven y cargan lo mismo que vos.</p>
+      <div id="pantry-people" class="rows card flat"></div>
+      <p id="pantry-demo" class="banner" hidden>En el modo de prueba nadie más puede entrar: la invitación queda anotada, nada más.</p>
+      <button id="pantry-invite" class="button primary large" type="button">+ Invitar a alguien</button>
+      <div class="button-row danger-row">
+        <button id="pantry-leave" class="button small danger" type="button">Salir de esta alacena</button>
+        <button id="pantry-delete" class="button small danger" type="button">Borrar alacena</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Para comprar -->
+  <dialog id="shopping-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>Para comprar</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div id="shopping-scope" class="segmented wide" role="radiogroup" aria-label="De qué alacena">
+        <button type="button" data-scope="one" role="radio"></button>
+        <button type="button" data-scope="all" role="radio">Todas</button>
+      </div>
+      <div id="shopping-list"></div>
+    </div>
+  </dialog>
+
+  <!-- Ajustes -->
+  <dialog id="settings-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>Ajustes</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <section class="card">
+        <p class="eyebrow">Cuenta</p>
+        <h3 id="account-name"></h3>
+        <p id="account-email" class="hint"></p>
+        <div class="button-row">
+          <button id="sign-out" class="button" type="button">Cerrar sesión</button>
+        </div>
+      </section>
+      <section class="card">
+        <p class="eyebrow">Versión</p>
+        <p id="version-text" class="version-text"></p>
+        <p id="update-status" class="hint" aria-live="polite"></p>
+        <div class="button-row">
+          <button id="check-updates" class="button" type="button">Buscar actualizaciones</button>
+          <button id="install-update" class="button primary" type="button" hidden>Actualizar ahora</button>
+        </div>
+        <div id="settings-news" class="news"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- Escribir un nombre (alacena nueva o renombrar) -->
+  <dialog id="prompt-dialog" class="modal">
+    <form id="prompt-form" method="dialog">
+      <h2 id="prompt-title"></h2>
+      <p id="prompt-hint" class="hint"></p>
+      <input id="prompt-input" maxlength="80" autocomplete="off" required>
+      <div class="button-row end">
+        <button class="button" type="button" data-close>Cancelar</button>
+        <button class="button primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirmar algo que no se puede deshacer -->
+  <dialog id="confirm-dialog" class="modal">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="hint"></p>
+    <div class="button-row end">
+      <button class="button" type="button" data-close>Cancelar</button>
+      <button id="confirm-ok" class="button primary danger" type="button"></button>
+    </div>
+  </dialog>
+
+  <!-- Aviso de versión nueva -->
+  <dialog id="update-dialog" class="modal">
+    <h2>Hay una versión nueva</h2>
+    <p id="update-dialog-text"></p>
+    <div id="update-dialog-notes" class="notes"></div>
+    <p id="update-dialog-progress" class="hint" aria-live="polite"></p>
+    <div class="button-row end">
+      <button class="button" data-close type="button">Más tarde</button>
+      <button id="update-dialog-install" class="button primary" type="button">Actualizar ahora</button>
+    </div>
+  </dialog>
+
+  <!-- Novedades de la versión instalada -->
+  <dialog id="news-dialog" class="modal">
+    <h2>Novedades</h2>
+    <div id="news-dialog-body"></div>
+    <div class="button-row end">
+      <button class="button primary" data-close type="button">Listo</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "lp-gamp",
+  "productName": "LP Gamp",
+  "version": "0.1.0",
+  "description": "LP Gamp: el stock de tus alacenas, con escáner de códigos de barras",
+  "author": "mmunozpatino",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node scripts/dev-server.mjs",
+    "vendor": "node scripts/vendor-firebase.mjs",
+    "apk": "node scripts/build-apk.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor-mlkit/barcode-scanning": "^8.2.2",
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/cli": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
+    "esbuild": "^0.25.0",
+    "firebase": "^12.6.0"
+  }
+}

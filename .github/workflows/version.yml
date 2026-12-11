@@ -1,0 +1,102 @@
+# Cada push a main publica una versión con el APK (la app la detecta y la ofrece) y actualiza la web en GitHub Pages.
+# La versión es 0.1.<número de corrida>, y el código de versión de Android, ese mismo número.
+name: Versión
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+env:
+  LP_VERSION: 0.1.${{ github.run_number }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      # Todo el historial y los tags: las novedades salen de los commits desde la versión anterior.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --ignore-scripts
+      - run: node scripts/build-info.mjs
+      - run: npx cap sync android
+      - name: Clave de firma
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/lp-release.jks"
+      - name: APK
+        working-directory: android
+        env:
+          LP_KEYSTORE_FILE: ${{ runner.temp }}/lp-release.jks
+          LP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LP_VERSION_NAME: ${{ env.LP_VERSION }}
+          LP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          mv app/build/outputs/apk/release/app-release.apk ../LP-Gamp.apk
+      - name: Novedades
+        run: node scripts/changelog.mjs --notas "$RUNNER_TEMP/novedades.md"
+      # Novedades, tamaño y huella del APK: la app los lee de acá y no de la API de GitHub, que tiene límite.
+      - name: version.json
+        run: node scripts/version-json.mjs "$LP_VERSION" LP-Gamp.apk "$RUNNER_TEMP/novedades.md" version.json
+      - name: Publicar versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v$LP_VERSION"
+          LP-Gamp.apk version.json
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "LP Gamp $LP_VERSION"
+          --notes-file "$RUNNER_TEMP/novedades.md"
+
+  # La versión web: la misma pantalla, publicada en https://mmunozpatino.github.io/lp-gamp/
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/build-info.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: ui
+      - id: deploy
+        uses: actions/deploy-pages@v4

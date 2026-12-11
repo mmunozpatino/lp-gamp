@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "lp-gamp", "runtimeExecutable": "node", "runtimeArgs": ["scripts/dev-server.mjs"], "port": 5180 }
+  ]
+}
