@@ -308,3 +308,117 @@ export function findSame(data, name, pantryId) {
     .sort((a, b) => (normalize(b.name) === normalize(type.name)) - (normalize(a.name) === normalize(type.name))
       || (b.uses ?? 0) - (a.uses ?? 0))[0] ?? null;
 }
+
+// ---------- Listas del super ----------
+//
+// lists: { id, pantry, createdAt, createdBy, status: 'open' | 'done', finishedAt, added,
+//          items: { <id>: { name, product, qty, price, done, order } } }
+// En Firestore, pantries/<alacena>/lists/<id>. Los renglones van en un mapa (no en una lista) para que dos personas
+// puedan marcar cosas a la vez sin pisarse. `price` es el precio de una unidad; `product` es el id del producto de la
+// alacena (o null si se agregó a mano). `added` dice si al terminar se sumó lo comprado a la alacena.
+
+const DAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** "Lunes 15 de diciembre" (con el año si no es este). */
+export function formatDay(time, now = Date.now()) {
+  const date = new Date(time);
+  const year = date.getFullYear() !== new Date(now).getFullYear() ? ` de ${date.getFullYear()}` : '';
+  return `${DAYS[date.getDay()]} ${date.getDate()} de ${MONTHS[date.getMonth()]}${year}`;
+}
+
+/** "10:42" */
+export function formatTime(time) {
+  const date = new Date(time);
+  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "Diciembre 2026" */
+export function monthName(time) {
+  const date = new Date(time);
+  const name = MONTHS[date.getMonth()];
+  return `${name[0].toUpperCase()}${name.slice(1)} ${date.getFullYear()}`;
+}
+
+/** "$ 12.410" (con centavos solo si hay; el espacio no se corta de renglón). */
+export function formatMoney(amount) {
+  const value = Number(amount) || 0;
+  const cents = Math.round(value * 100) % 100 !== 0;
+  return `$\u00a0${value.toLocaleString('es-AR', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 })}`;
+}
+
+/** Un precio escrito ("1.250", "1250,50", "$ 980") → número, o null si está vacío o no es un precio. */
+export function parsePrice(text) {
+  let clean = String(text ?? '').replace(/[^\d.,]/g, '');
+  if (!clean) return null;
+  // La coma es decimal; los puntos, de miles. Sin coma, un punto seguido de 1 o 2 cifras al final es decimal.
+  if (clean.includes(',')) clean = clean.replace(/\./g, '').replace(',', '.');
+  else if (!/\.\d{1,2}$/.test(clean)) clean = clean.replace(/\./g, '');
+  const value = Number(clean);
+  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
+}
+
+/** Cuántas unidades comprar de algo que falta: hasta pasar el mínimo, al menos 1. */
+export const suggestedQty = ({ units, min }) => Math.max(1, (min ?? 0) + 1 - (units ?? 0));
+
+/** Lo que conviene poner en una lista nueva: lo que está sin stock y lo que queda poco, cada uno con su cantidad. */
+export function listSuggestions(data, pantryId) {
+  const items = itemsOf(data, pantryId).filter((i) => i.status !== 'ok');
+  return {
+    out: items.filter((i) => i.status === 'out').map((i) => ({ ...i, qty: suggestedQty(i) })),
+    low: items.filter((i) => i.status === 'low').map((i) => ({ ...i, qty: suggestedQty(i) })),
+  };
+}
+
+/** Los renglones de una lista, en el orden en que se agregaron: [{ id, name, product, qty, price, done }]. */
+export function listLines(list) {
+  return Object.entries(list?.items ?? {})
+    .map(([id, line]) => ({ id, name: line.name ?? '', product: line.product ?? null, qty: clampUnits(line.qty) || 1, price: line.price ?? null, done: Boolean(line.done), order: line.order ?? 0 }))
+    .sort((a, b) => a.order - b.order || byName(a.name, b.name));
+}
+
+/** Lo que pagó por un renglón (precio por cantidad), o 0 si no tiene precio. */
+export const lineCost = (line) => (line.price === null || line.price === undefined ? 0 : line.price * line.qty);
+
+/** Cuántos renglones hay, cuántos en el carrito y cuánto se gastó (lo que está en el carrito). */
+export function listSummary(list) {
+  const lines = listLines(list);
+  const done = lines.filter((l) => l.done);
+  return { count: lines.length, done: done.length, total: done.reduce((sum, l) => sum + lineCost(l), 0) };
+}
+
+/** La lista en curso de una alacena, o null. Si hubiera más de una, la más nueva. */
+export function openList(data, pantryId) {
+  return (data.lists ?? []).filter((l) => l.pantry === pantryId && l.status !== 'done')
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0] ?? null;
+}
+
+/** Las listas terminadas de una alacena, por mes y de la más nueva a la más vieja: [{ month, total, lists }]. */
+export function pastLists(data, pantryId) {
+  const done = (data.lists ?? []).filter((l) => l.pantry === pantryId && l.status === 'done')
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  const months = new Map();
+  for (const list of done) {
+    const month = monthName(list.createdAt);
+    if (!months.has(month)) months.set(month, { month, total: 0, lists: [] });
+    const group = months.get(month);
+    group.lists.push(list);
+    group.total += listSummary(list).total;
+  }
+  return [...months.values()];
+}
+
+/**
+ * Lo que costó lo mismo la última vez que se compró antes de esta lista (mismo nombre, sin importar mayúsculas ni
+ * tildes), o null.
+ */
+export function lastPrice(data, pantryId, name, before) {
+  const key = normalize(name);
+  const lists = (data.lists ?? []).filter((l) => l.pantry === pantryId && l.status === 'done' && (l.createdAt ?? 0) < before)
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  for (const list of lists) {
+    const line = listLines(list).find((l) => l.done && l.price !== null && normalize(l.name) === key);
+    if (line) return line.price;
+  }
+  return null;
+}

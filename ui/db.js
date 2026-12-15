@@ -5,10 +5,11 @@
 // En Firestore:
 //   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email } }, invites: [mail] }
 //   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, createdAt }
+//   pantries/<alacena>/lists/<id>    listas del super: { pantry, createdAt, createdBy, status, finishedAt, added, items }
 // Cada alacena se comparte por separado: la leen y la editan sus `members` (ver firestore.rules). Invitar es sumar
 // un mail de Google a `invites`; quien entra con ese mail la ve en "Te invitaron" y al aceptar pasa a `members`.
 //
-// La pantalla recibe { pantries, items, invitations } con subscribe(fn) y nunca escribe directo: usa las
+// La pantalla recibe { pantries, items, lists, invitations } con subscribe(fn) y nunca escribe directo: usa las
 // operaciones de abajo.
 
 import { firebaseConfig } from './firebase-config.js';
@@ -22,7 +23,7 @@ export const demoMode = !firebaseConfig;
 let lib = null;
 let backend = null;
 let me = null; // { uid, name, email }
-const empty = () => ({ pantries: [], items: [], invitations: [] });
+const empty = () => ({ pantries: [], items: [], lists: [], invitations: [] });
 let data = empty();
 const listeners = new Set();
 
@@ -45,7 +46,7 @@ const union = (...values) => ({ __op: 'union', values });
 const remove = (...values) => ({ __op: 'remove', values });
 const drop = () => ({ __op: 'delete' });
 
-// Una escritura: { type: 'set' | 'update' | 'delete', pantry, item?, doc? }. Sin `item`, es la alacena.
+// Una escritura: { type: 'set' | 'update' | 'delete', pantry, item?, list?, doc? }. Sin `item` ni `list`, es la alacena.
 
 // ---------- Modo de prueba ----------
 
@@ -69,13 +70,14 @@ function localBackend() {
     saved = JSON.parse(localStorage.getItem(LOCAL_KEY));
   } catch { /* datos rotos: empieza de cero */ }
   // Todo lo guardado; la pantalla ve, como en Firestore, solo sus alacenas y las invitaciones a su mail.
-  let all = { pantries: saved?.pantries ?? [], items: saved?.items ?? [] };
+  let all = { pantries: saved?.pantries ?? [], items: saved?.items ?? [], lists: saved?.lists ?? [] };
   const show = () => {
     const pantries = all.pantries.filter((p) => (p.members ?? []).includes(me.uid));
     const visible = new Set(pantries.map((p) => p.id));
     data = {
       pantries,
       items: all.items.filter((i) => visible.has(i.pantry)),
+      lists: all.lists.filter((l) => visible.has(l.pantry)),
       invitations: all.pantries.filter((p) => !visible.has(p.id) && (p.invites ?? []).includes(me.email)),
     };
     emit();
@@ -83,25 +85,26 @@ function localBackend() {
   show();
   return {
     async write(ops) {
-      let { pantries, items } = all;
-      for (const { type, pantry, item, doc } of ops) {
-        const list = item ? items : pantries;
-        const id = item ?? pantry;
-        const index = list.findIndex((d) => d.id === id && (!item || d.pantry === pantry));
-        const next = list.slice();
+      const next = { ...all };
+      for (const { type, pantry, item, list: listId, doc } of ops) {
+        const key = item ? 'items' : listId ? 'lists' : 'pantries';
+        const child = item ?? listId;
+        const id = child ?? pantry;
+        const index = next[key].findIndex((d) => d.id === id && (!child || d.pantry === pantry));
+        const docs = next[key].slice();
         if (type === 'delete') {
-          if (index !== -1) next.splice(index, 1);
+          if (index !== -1) docs.splice(index, 1);
         } else if (type === 'set') {
-          const value = { ...doc, id, ...(item ? { pantry } : {}) };
-          if (index === -1) next.push(value); else next[index] = value;
+          const value = { ...doc, id, ...(child ? { pantry } : {}) };
+          if (index === -1) docs.push(value); else docs[index] = value;
         } else if (index !== -1) {
-          const value = structuredClone(next[index]);
-          for (const [key, field] of Object.entries(doc)) applyField(value, key, field);
-          next[index] = value;
+          const value = structuredClone(docs[index]);
+          for (const [field, change] of Object.entries(doc)) applyField(value, field, change);
+          docs[index] = value;
         }
-        if (item) items = next; else pantries = next;
+        next[key] = docs;
       }
-      all = { pantries, items };
+      all = next;
       localStorage.setItem(LOCAL_KEY, JSON.stringify(all));
       show();
     },
@@ -125,8 +128,9 @@ function toFirestore(doc) {
 function firestoreBackend(db, user) {
   const itemListeners = new Map(); // alacena -> cancelar
   const itemsByPantry = new Map();
+  const listsByPantry = new Map();
   const update = () => {
-    data = { ...data, items: [...itemsByPantry.values()].flat() };
+    data = { ...data, items: [...itemsByPantry.values()].flat(), lists: [...listsByPantry.values()].flat() };
     emit();
   };
 
@@ -137,7 +141,11 @@ function firestoreBackend(db, user) {
   const watchItems = (pantryId) => {
     let resolveFirst;
     firstItems.set(pantryId, new Promise((resolve) => { resolveFirst = resolve; }));
-    itemListeners.set(pantryId, lib.onSnapshot(lib.collection(db, 'pantries', pantryId, 'items'), (snapshot) => {
+    const stopLists = lib.onSnapshot(lib.collection(db, 'pantries', pantryId, 'lists'), (snapshot) => {
+      listsByPantry.set(pantryId, snapshot.docs.map((d) => ({ ...d.data(), id: d.id, pantry: pantryId })));
+      update();
+    }, (error) => console.error('Firestore', error));
+    const stopItems = lib.onSnapshot(lib.collection(db, 'pantries', pantryId, 'items'), (snapshot) => {
       const items = snapshot.docs.map((d) => ({ ...d.data(), id: d.id, pantry: pantryId }));
       itemsByPantry.set(pantryId, items);
       resolveFirst();
@@ -148,13 +156,15 @@ function firestoreBackend(db, user) {
           backend?.write([{ type: 'update', pantry: pantryId, item: item.id, doc: { units: 0 } }]);
         }
       }
-    }, () => resolveFirst()));
+    }, () => resolveFirst());
+    itemListeners.set(pantryId, () => { stopItems(); stopLists(); });
   };
 
   const stopPantry = (pantryId) => {
     itemListeners.get(pantryId)?.();
     itemListeners.delete(pantryId);
     itemsByPantry.delete(pantryId);
+    listsByPantry.delete(pantryId);
     firstItems.delete(pantryId);
   };
 
@@ -183,8 +193,9 @@ function firestoreBackend(db, user) {
     ready,
     async write(ops) {
       const batch = lib.writeBatch(db);
-      for (const { type, pantry, item, doc } of ops) {
-        const ref = item ? lib.doc(db, 'pantries', pantry, 'items', item) : lib.doc(db, 'pantries', pantry);
+      for (const { type, pantry, item, list, doc } of ops) {
+        const ref = item ? lib.doc(db, 'pantries', pantry, 'items', item)
+          : list ? lib.doc(db, 'pantries', pantry, 'lists', list) : lib.doc(db, 'pantries', pantry);
         if (type === 'delete') batch.delete(ref);
         else if (type === 'set') batch.set(ref, toFirestore(doc));
         else batch.update(ref, toFirestore(doc));
@@ -282,6 +293,7 @@ export function renamePantry(id, name) {
 export function deletePantry(id) {
   return write([
     ...data.items.filter((i) => i.pantry === id).map((i) => ({ type: 'delete', pantry: id, item: i.id })),
+    ...data.lists.filter((l) => l.pantry === id).map((l) => ({ type: 'delete', pantry: id, list: l.id })),
     { type: 'delete', pantry: id },
   ]);
 }
@@ -371,4 +383,43 @@ export async function changeStock(pantry, id, delta) {
   if (usesDelta) doc.uses = inc(usesDelta);
   await write([{ type: 'update', pantry, item: id, doc }]);
   return { previous: { ...previous }, next: { ...previous, units, uses } };
+}
+
+// ---------- Listas del super ----------
+
+/** Arma una lista nueva: lines = [{ name, product, qty }]. Devuelve su id. */
+export async function createList(pantry, lines) {
+  const id = newId();
+  const items = {};
+  lines.forEach((line, index) => {
+    items[newId()] = { name: cleanName(line.name), product: line.product ?? null, qty: Math.max(1, line.qty | 0), price: null, done: false, order: index };
+  });
+  await write([{ type: 'set', pantry, list: id, doc: { pantry, createdAt: Date.now(), createdBy: me.uid, status: 'open', items } }]);
+  return id;
+}
+
+/** Agrega un renglón a una lista. */
+export function addListLine(pantry, list, { name, product = null, qty = 1 }) {
+  const order = Date.now();
+  return write([{ type: 'update', pantry, list, doc: { [`items.${newId()}`]: { name: cleanName(name), product, qty: Math.max(1, qty | 0), price: null, done: false, order } } }]);
+}
+
+/** Cambia un renglón: { done, price, qty }. Solo escribe esos campos, así dos personas no se pisan. */
+export function updateListLine(pantry, list, line, changes) {
+  const doc = {};
+  for (const [key, value] of Object.entries(changes)) doc[`items.${line}.${key}`] = value;
+  return write([{ type: 'update', pantry, list, doc }]);
+}
+
+export function removeListLine(pantry, list, line) {
+  return write([{ type: 'update', pantry, list, doc: { [`items.${line}`]: drop() } }]);
+}
+
+/** Termina la lista (queda en las anteriores, con su fecha y precios). `added`: si se sumó lo comprado a la alacena. */
+export function finishList(pantry, list, added) {
+  return write([{ type: 'update', pantry, list, doc: { status: 'done', finishedAt: Date.now(), added: Boolean(added) } }]);
+}
+
+export function deleteList(pantry, list) {
+  return write([{ type: 'delete', pantry, list }]);
 }

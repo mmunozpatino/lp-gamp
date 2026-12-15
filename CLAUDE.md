@@ -6,8 +6,9 @@ El nombre viene de la Ley de Gamp de Harry Potter: la comida no se crea de la na
 
 App Android hecha con Capacitor 8 (la pantalla es HTML/JS sin compilar en `ui/`, la parte nativa en `android/`) y la
 misma pantalla como web en GitHub Pages (https://mmunozpatino.github.io/lp-gamp/). Base copiada de LP Exchange
-(`C:\Develop\lp-cambio`); diseño en línea con LP Store y LP Cine Vault: oscuro por defecto, violeta `#9b5cff`,
-dorado para "queda poco" y rojo para "sin stock".
+(`C:\Develop\lp-cambio`). Diseño (rediseño de 2026-12-15, canvas "LP Gamp: rediseño y lista del super" en Claude):
+claro y cálido (`#F5F3EF`, tarjetas blancas, violeta `#5B2FE0`), con modo oscuro; dorado = "queda poco", rojo = "sin
+stock", verde = bien / en el carrito. En Ajustes: Claro / Oscuro / Como el celular (`data-theme` en `<html>`).
 
 ## Datos
 - `ui/pantry.js`: la lógica sin pantalla ni base (estado de cada producto, búsqueda, filtros, categorías, favoritos,
@@ -24,6 +25,9 @@ dorado para "queda poco" y rojo para "sin stock".
     El mismo producto en dos alacenas son dos items; un código de barras conocido en otra alacena se copia al comprar.
   - Usar y comprar escriben sumas (`increment`), no el total, para no pisar lo que carga otra persona a la vez. Si
     dos usan lo último a la vez y queda en negativo, el primero que lo ve lo vuelve a 0.
+  - `pantries/<id>/lists/<id>`: las listas del super: `createdAt`, `status` (`open` / `done`), `finishedAt`, `added`
+    (si al terminar se sumó lo del carrito a la alacena) e `items`, un **mapa** de renglones (`name`, `product`, `qty`,
+    `price` por unidad, `done`, `order`) para que dos personas marquen a la vez sin pisarse. Una lista en curso por alacena.
   - Invitar: se suma el mail a `invites` y se comparte un mensaje con el link. Quien entra con ese mail ve "Te
     invitó…" (inicio y lista de alacenas) y al aceptar pasa a `members`. La dueña saca personas y borra la alacena;
     las demás pueden salir.
@@ -31,10 +35,18 @@ dorado para "queda poco" y rojo para "sin stock".
   rechazar. Sin probar contra Firestore real todavía. La configuración web de Firebase no es secreta y va en el repo.
 
 ## Pantallas
-- Inicio: selector de alacena, buscador, filtros Todo / Poco / Sin stock, categorías plegables, − y + por producto
-  con "Deshacer". Abajo, "Usé" y "Compré".
-- Usé / Compré (`#move-dialog`): el mismo diálogo con interruptor. Escáner (solo en la app), buscador, favoritos (Usé;
-  mantener apretado = se terminó) o lo que faltaba (Compré), y "Esta vez" con lo cargado.
+Tres pestañas abajo: Alacena, Lista y Listas.
+- Alacena: selector de alacena, personas, tres tarjetas Todo / Queda poco / Sin stock (filtran), botón de la lista del
+  super, buscador, categorías plegables, − y + por producto con "Deshacer". Una cápsula con dos botones solo ícono:
+  Usé y Compré.
+- Usé / Compré abren una hoja rápida (`#quick-dialog`): buscador, favoritos (Usé; mantener apretado = se terminó) o lo
+  que faltaba (Compré). Escanear o "Cargar varios productos" abren la pantalla completa (`#move-dialog`): escáner
+  (solo en la app), buscador, "+ Nuevo" y lo cargado con − y +. Todo se escribe al momento (no hay "guardar").
+- Lista: armar la lista (`#build-dialog`, con lo que falta y cantidades), y en el super marcar lo que va al carrito y
+  anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo terminar" o "Sumar a <alacena> y
+  terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos la guardan con fecha y precios.
+- Listas: la en curso y las anteriores por mes con su total; cada una con el detalle, cuánto subió o bajó cada precio
+  desde la vez anterior, Compartir y "Repetir esta lista".
 - **La marca no importa** (decisión de la usuaria): dos leches de distintas marcas son "Leche". Un código desconocido
   se busca en Open Food Facts; `typeOf` (lista `TYPES` de `ui/pantry.js`) dice qué es y `findSame` encuentra el
   producto de la alacena: se guarda el código ahí y suma o resta sin preguntar. Si no hay de eso: al comprar, alta con

@@ -3,6 +3,7 @@ rules_version = '2';
 // LP Gamp: cada alacena se comparte por separado.
 //   pantries/<alacena>             { name, owner, members: [uid], people: { uid: {...} }, invites: [mail] }
 //   pantries/<alacena>/items/<id>  los productos
+//   pantries/<alacena>/lists/<id>  las listas del super
 // Se pegan en la consola de Firebase > Firestore Database > Reglas.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -42,6 +43,12 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
 
       match /items/{itemId} {
+        allow read, write: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/pantries/$(pantryId)).data.members;
+      }
+
+      // Las listas del super: igual que los productos.
+      match /lists/{listId} {
         allow read, write: if signedIn()
           && request.auth.uid in get(/databases/$(database)/documents/pantries/$(pantryId)).data.members;
       }

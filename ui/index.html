@@ -6,8 +6,8 @@
   <!-- Afuera: Firebase (login de Google y Firestore) y Open Food Facts (nombre de un código nuevo). -->
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self' https://apis.google.com https://*.firebaseapp.com https://www.gstatic.com; connect-src 'self' https://world.openfoodfacts.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self'">
-  <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#08090d">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F5F3EF">
   <title>LP Gamp</title>
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="styles.css">
@@ -25,48 +25,62 @@
   <div id="loading-view" class="loading"><img src="icon.svg" class="login-icon" alt=""></div>
 
   <div id="app-view" hidden>
-    <header class="topbar">
-      <button id="pantry-button" class="pantry-button" type="button" aria-haspopup="dialog">
-        <img src="icon.svg" class="brand-icon" alt="">
-        <span class="pantry-text">
+    <!-- Alacena -->
+    <section id="tab-pantry" class="tab">
+      <header class="topbar">
+        <button id="pantry-button" class="pantry-button" type="button" aria-haspopup="dialog">
           <span class="eyebrow">Alacena</span>
           <span class="pantry-line">
             <span id="pantry-name" class="pantry-name"></span>
-            <svg id="shared-mark" class="shared-mark" viewBox="0 0 24 24" aria-label="Compartida" hidden><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7.5 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM9 13c-3.3 0-7 1.6-7 4.5V20h14v-2.5C16 14.6 12.3 13 9 13zm7.5 0c-.6 0-1.3.1-2 .2 1.5 1 2.5 2.4 2.5 4.3V20h5v-2.5c0-2.9-2.9-4.5-5.5-4.5z"/></svg>
+            <svg class="si chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </span>
-        </span>
-        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5z"/></svg>
-      </button>
-      <div class="topbar-actions">
-        <button id="open-shopping" class="icon-button badge-host" type="button" aria-label="Para comprar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4l.6 2H21l-2.6 8.2a2 2 0 0 1-1.9 1.4H8.4a2 2 0 0 1-1.9-1.5L3.6 4H2V2h3a1 1 0 0 1 1 .7L5.2 4z"/></svg>
-          <span id="shopping-badge" class="badge" hidden></span>
         </button>
-        <button id="open-settings" class="icon-button" type="button" aria-label="Ajustes">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.6 7.6 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
-        </button>
-      </div>
-    </header>
-
-    <main class="layout">
-      <p id="demo-banner" class="banner" hidden>Modo de prueba: los datos quedan solo en este dispositivo.</p>
-      <div id="invitations" class="invitations"></div>
-      <div class="search-row">
+        <div class="topbar-actions">
+          <button id="people-button" class="avatars" type="button" aria-label="Personas de esta alacena" hidden></button>
+          <button id="open-settings" class="icon-button" type="button" aria-label="Ajustes">
+            <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
+        </div>
+      </header>
+      <main class="layout">
+        <p id="demo-banner" class="banner" hidden>Modo de prueba: los datos quedan solo en este dispositivo.</p>
+        <div id="invitations" class="invitations"></div>
+        <div id="filters" class="tiles" role="radiogroup" aria-label="Filtro"></div>
+        <button id="list-banner" class="list-banner" type="button"></button>
         <label class="search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+          <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
           <input id="search" type="search" placeholder="Buscar" autocomplete="off" enterkeyhint="search">
         </label>
+        <div id="list" class="list"></div>
+        <div id="empty" class="empty" hidden></div>
+        <button id="add-product" class="dashed add-product" type="button">+ Agregar producto</button>
+      </main>
+      <div class="capsule-wrap">
+        <div class="capsule">
+          <button id="open-use" class="capsule-button" type="button" aria-label="Usé" title="Usé">
+            <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v9a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-9"/><path d="M3 10h18"/><path d="M12 15V3M8 7l4-4 4 4"/></svg>
+          </button>
+          <button id="open-buy" class="capsule-button accent" type="button" aria-label="Compré" title="Compré">
+            <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.1a1 1 0 0 1-1 .9H7.2a1 1 0 0 1-1-.9z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M12 11.5v5M9.5 14h5"/></svg>
+          </button>
+        </div>
       </div>
-      <div id="filters" class="chips" role="radiogroup" aria-label="Filtro"></div>
-      <div id="list" class="list"></div>
-      <div id="empty" class="empty" hidden></div>
-      <button id="add-product" class="button soft add-product" type="button">+ Agregar producto</button>
-    </main>
+    </section>
 
-    <footer class="bottom-bar">
-      <button id="open-use" class="button soft large" type="button"><span aria-hidden="true">−</span> Usé</button>
-      <button id="open-buy" class="button primary large" type="button"><span aria-hidden="true">+</span> Compré</button>
-    </footer>
+    <!-- Lista del super en curso (o armar una) -->
+    <section id="tab-list" class="tab" hidden></section>
+
+    <!-- Listas anteriores -->
+    <section id="tab-history" class="tab" hidden></section>
+
+    <nav class="tabbar" aria-label="Secciones">
+      <button type="button" data-tab="pantry">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M4 15h16"/></svg>Alacena</button>
+      <button type="button" data-tab="list">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11h11l2-8H6.2"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>Lista<span id="list-dot" class="tab-dot" hidden></span></button>
+      <button type="button" data-tab="history">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Listas</button>
+    </nav>
   </div>
 
   <div id="toast" class="toast" hidden role="status">
@@ -74,38 +88,102 @@
     <button id="toast-undo" class="toast-undo" type="button">Deshacer</button>
   </div>
 
-  <!-- Usé / Compré: escáner, buscador y favoritos -->
-  <dialog id="move-dialog" class="sheet move">
+  <!-- Usé / Compré rápido: hoja de abajo -->
+  <dialog id="quick-dialog" class="bottom-sheet">
+    <div class="grabber" aria-hidden="true"></div>
     <header class="sheet-header">
-      <div id="mode-toggle" class="segmented" role="radiogroup" aria-label="Qué hacer">
-        <button type="button" data-mode="use" role="radio">Usé</button>
-        <button type="button" data-mode="buy" role="radio">Compré</button>
+      <div>
+        <h2 id="quick-title"></h2>
+        <p id="quick-sub" class="hint"></p>
       </div>
       <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div class="search-line">
+        <label class="search">
+          <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="quick-search" type="search" placeholder="Buscar" autocomplete="off" enterkeyhint="search">
+        </label>
+        <button id="quick-scan" class="scan-button" type="button" aria-label="Escanear código"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg></button>
+      </div>
+      <div id="quick-results"></div>
+      <button id="quick-more" class="button large primary more-button" type="button">Cargar varios productos</button>
+    </div>
+  </dialog>
+
+  <!-- Cargar varios: escáner, buscador y lo cargado -->
+  <dialog id="move-dialog" class="sheet move">
+    <header class="sheet-header">
+      <button class="icon-button back" data-close aria-label="Volver">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <h2 id="move-title" class="grow"></h2>
     </header>
     <div class="sheet-body">
       <button id="move-pantry" class="destination" type="button"></button>
       <div id="scan-area" class="scan-area" hidden>
         <div id="scan-window" class="scan-window">
-          <button id="scan-start" class="button soft" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h2v14H3zm4 0h1v14H7zm3 0h2v14h-2zm4 0h1v14h-1zm3 0h1v14h-1zm3 0h1v14h-1z"/></svg>
-            Escanear
-          </button>
+          <button id="scan-start" class="button soft" type="button"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10"/></svg> Escanear</button>
           <p id="scan-hint" class="scan-hint" hidden></p>
         </div>
       </div>
-      <label class="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
-        <input id="move-search" type="search" placeholder="Buscar producto o código" autocomplete="off" enterkeyhint="search">
-      </label>
+      <div class="search-line">
+        <label class="search">
+          <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="move-search" type="search" placeholder="Buscar producto o código" autocomplete="off" enterkeyhint="search">
+        </label>
+        <button id="move-new" class="button soft new-button" type="button">+ Nuevo</button>
+      </div>
       <div id="move-results"></div>
       <div id="move-log-wrap" hidden>
-        <h3 class="section-title">Esta vez</h3>
+        <h3 id="move-log-title" class="section-title"></h3>
         <div id="move-log" class="rows card flat"></div>
       </div>
     </div>
     <footer class="sheet-footer">
-      <button class="button primary large" data-close type="button">Listo</button>
+      <button id="move-done" class="button primary large" data-close type="button">Listo</button>
+    </footer>
+  </dialog>
+
+  <!-- Armar la lista del super -->
+  <dialog id="build-dialog" class="sheet">
+    <header class="sheet-header">
+      <button class="icon-button back" data-close aria-label="Volver">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="grow">
+        <p id="build-pantry" class="eyebrow"></p>
+        <h2>Nueva lista del super</h2>
+      </div>
+    </header>
+    <div class="sheet-body">
+      <p id="build-date" class="date-line"></p>
+      <div id="build-lines"></div>
+      <button id="build-add" class="dashed" type="button">+ Agregar algo más</button>
+    </div>
+    <footer class="sheet-footer">
+      <button id="build-create" class="button primary large" type="button"></button>
+    </footer>
+  </dialog>
+
+  <!-- Una lista anterior -->
+  <dialog id="past-dialog" class="sheet">
+    <header class="sheet-header">
+      <button class="icon-button back" data-close aria-label="Volver">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="grow">
+        <p id="past-pantry" class="eyebrow"></p>
+        <h2 id="past-title"></h2>
+      </div>
+      <button id="past-delete" class="icon-button" type="button" aria-label="Borrar esta lista">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+      </button>
+    </header>
+    <div id="past-body" class="sheet-body"></div>
+    <footer class="sheet-footer two">
+      <button id="past-share" class="button soft large" type="button">Compartir</button>
+      <button id="past-repeat" class="button primary large" type="button">Repetir esta lista</button>
     </footer>
   </dialog>
 
@@ -134,7 +212,7 @@
           </div>
         </div>
         <div class="stepper-row">
-          <div><strong>Avisar cuando queden</strong><p class="hint">Ahí pasa a "Para comprar".</p></div>
+          <div><strong>Avisar cuando queden</strong><p class="hint">Ahí aparece para la lista del super.</p></div>
           <div class="stepper" data-field="min">
             <button type="button" data-step="-1" aria-label="Uno menos">−</button>
             <output id="product-min">0</output>
@@ -207,21 +285,6 @@
     </div>
   </dialog>
 
-  <!-- Para comprar -->
-  <dialog id="shopping-dialog" class="sheet">
-    <header class="sheet-header">
-      <h2>Para comprar</h2>
-      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
-    </header>
-    <div class="sheet-body">
-      <div id="shopping-scope" class="segmented wide" role="radiogroup" aria-label="De qué alacena">
-        <button type="button" data-scope="one" role="radio"></button>
-        <button type="button" data-scope="all" role="radio">Todas</button>
-      </div>
-      <div id="shopping-list"></div>
-    </div>
-  </dialog>
-
   <!-- Ajustes -->
   <dialog id="settings-dialog" class="sheet">
     <header class="sheet-header">
@@ -235,6 +298,14 @@
         <p id="account-email" class="hint"></p>
         <div class="button-row">
           <button id="sign-out" class="button" type="button">Cerrar sesión</button>
+        </div>
+      </section>
+      <section class="card">
+        <p class="eyebrow">Apariencia</p>
+        <div id="theme-choice" class="segmented wide" role="radiogroup" aria-label="Tema">
+          <button type="button" data-theme="light" role="radio">Claro</button>
+          <button type="button" data-theme="dark" role="radio">Oscuro</button>
+          <button type="button" data-theme="auto" role="radio">Como el celular</button>
         </div>
       </section>
       <section class="card">

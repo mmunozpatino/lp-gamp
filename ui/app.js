@@ -1,7 +1,8 @@
 import * as db from './db.js';
 import {
   CATEGORIES, DEFAULT_MIN, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame,
-  groupByCategory, isShared, itemsOf, matches, nameFromOpenFoodFacts, normalize, peopleOf, shoppingList, sortPantries,
+  formatDay, formatMoney, formatTime, groupByCategory, isShared, itemsOf, lastPrice, lineCost, listLines, listSuggestions,
+  listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
   statusOf, summaryOf, typeOf,
 } from './pantry.js';
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, openUrl } from './updates.js';
@@ -11,6 +12,7 @@ const KEYS = {
   closed: 'lp-gamp:categorias-cerradas',
   newsSeen: 'lp-gamp:novedades-vistas',
   dismissed: 'lp-gamp:aviso-descartado',
+  theme: 'lp-gamp:tema',
 };
 /** Cada cuánto se busca una versión nueva. */
 const UPDATE_EVERY = 6 * 60 * 60 * 1000;
@@ -35,22 +37,30 @@ function el(tag, attrs = {}, ...children) {
     if (value === undefined || value === null || value === false) continue;
     if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else if (key === 'class') node.className = value;
+    // El atributo style lo bloquea la política de seguridad de la página; por JS sí se puede.
+    else if (key === 'style') node.style.cssText = value;
     else node.setAttribute(key, value === true ? '' : value);
   }
   node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
   return node;
 }
 
+// Íconos de trazo (como en el diseño): cada uno, uno o más caminos.
 const ICONS = {
-  chevron: 'M7 10l5 5 5-5z',
-  edit: 'M4 17.2V20h2.8l8.3-8.3-2.8-2.8L4 17.2zm13.7-7.6a1 1 0 0 0 0-1.4l-1.9-1.9a1 1 0 0 0-1.4 0l-1.5 1.5 2.8 2.8 2-2z',
-  trash: 'M9 3h6l1 2h4v2H4V5h4l1-2zM6 9h12l-1 11a2 2 0 0 1-2 1.9H9A2 2 0 0 1 7 20L6 9z',
-  people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7.5 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM9 13c-3.3 0-7 1.6-7 4.5V20h14v-2.5C16 14.6 12.3 13 9 13zm7.5 0c-.6 0-1.3.1-2 .2 1.5 1 2.5 2.4 2.5 4.3V20h5v-2.5c0-2.9-2.9-4.5-5.5-4.5z',
+  chevron: 'M6 9l6 6 6-6',
+  next: 'M9 6l6 6-6 6',
+  check: 'M5 12l5 5 9-10',
+  plus: 'M12 5v14M5 12h14',
+  list: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+  people: 'M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1.5a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8',
+  share: 'M12 15V3M8 7l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
 };
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'si');
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', ICONS[name]);
   svg.append(path);
@@ -207,30 +217,64 @@ async function change(pantry, productId, delta, { toast = true } = {}) {
 
 function renderFilters(summary) {
   const options = [
-    ['all', 'Todo', summary.total, ''],
-    ['low', 'Poco', summary.low + summary.out, 'low'],
-    ['out', 'Sin stock', summary.out, 'out'],
+    ['all', 'Todo', summary.total],
+    ['low', 'Queda poco', summary.low],
+    ['out', 'Sin stock', summary.out],
   ];
-  $('#filters').replaceChildren(...options.map(([value, label, count, kind]) => el('button', {
+  $('#filters').replaceChildren(...options.map(([value, label, count]) => el('button', {
     type: 'button',
     role: 'radio',
-    class: `chip ${kind}`,
+    class: `tile ${value}`,
     'aria-checked': String(filter === value),
-    onclick: () => { filter = value; render(); },
-  }, label, el('span', { class: 'n' }, String(count)))));
+    onclick: () => { filter = filter === value && value !== 'all' ? 'all' : value; render(); },
+  }, el('span', { class: 'big' }, String(count)), el('span', {}, label))));
 }
+
+const unitsText = (units) => (units === 1 ? '1 unidad' : `${units} unidades`);
 
 function itemRow(item, pantry) {
   const { product, units, status } = item;
-  const sub = status === 'out' ? 'Sin stock' : status === 'low' ? 'Queda poco' : '';
+  const sub = status === 'out' ? 'Sin stock' : status === 'low' ? 'Queda poco' : unitsText(units);
   return el('div', { class: 'row' },
+    el('span', { class: `dot ${status}`, 'aria-hidden': 'true' }),
     el('button', { type: 'button', class: 'row-main', onclick: () => openProduct(product.id, pantry) },
       el('span', { class: 'row-name' }, product.name),
-      sub ? el('span', { class: `row-sub ${status}` }, sub) : null),
+      el('span', { class: `row-sub ${status}` }, sub)),
     el('div', { class: 'counter' },
       el('button', { type: 'button', class: 'round', 'aria-label': `Usé ${product.name}`, onclick: () => change(pantry, product.id, -1) }, '−'),
-      el('span', { class: `units ${status}` }, String(units)),
+      el('span', { class: 'units' }, String(units)),
       el('button', { type: 'button', class: 'round plus', 'aria-label': `Compré ${product.name}`, onclick: () => change(pantry, product.id, 1) }, '+')));
+}
+
+/** El botón grande de la lista del super: la que está en curso, o armar una con lo que falta. */
+function renderListBanner(summary) {
+  const open = openList(data, pantryId);
+  const missing = summary.low + summary.out;
+  const banner = $('#list-banner');
+  let title;
+  let sub;
+  if (open) {
+    const s = listSummary(open);
+    title = 'Lista del super en curso';
+    sub = `${s.done} de ${s.count} en el carrito`;
+    banner.onclick = () => showTab('list');
+  } else {
+    title = 'Armar la lista del super';
+    sub = missing ? `Faltan ${missing} ${missing === 1 ? 'cosa' : 'cosas'}` : 'No falta nada por ahora';
+    banner.onclick = openBuild;
+  }
+  banner.classList.toggle('quiet', !open && !missing);
+  banner.replaceChildren(
+    el('span', { class: 'badge-icon' }, icon('list')),
+    el('span', { class: 'text' }, el('strong', {}, title), el('small', {}, sub)),
+    icon('next'));
+}
+
+function renderAvatars(pantry) {
+  const button = $('#people-button');
+  const people = peopleOf(pantry, user.uid);
+  button.hidden = !isShared(pantry);
+  button.replaceChildren(...people.slice(0, 3).map((person, index) => el('span', { class: `avatar${index % 2 ? ' alt' : ''}` }, person.name[0].toUpperCase())));
 }
 
 function render() {
@@ -251,18 +295,19 @@ function render() {
   }
   const pantry = pantryById(pantryId);
   $('#pantry-name').textContent = pantry.name;
-  $('#shared-mark').toggleAttribute('hidden', !isShared(pantry));
+  $('#search').placeholder = `Buscar en ${pantry.name}`;
+  renderAvatars(pantry);
   renderInvitations();
   document.title = `${pantry.name} · LP Gamp`;
 
   const items = itemsOf(data, pantryId);
   const summary = summaryOf(items);
   renderFilters(summary);
-  const toBuy = summary.low + summary.out;
-  $('#shopping-badge').hidden = !toBuy;
-  $('#shopping-badge').textContent = String(toBuy);
+  renderListBanner(summary);
+  $('#list-dot').hidden = !openList(data, pantryId);
 
-  const shown = filterItems(items, { query, filter });
+  // "Queda poco" muestra solo eso; "Sin stock", lo que se terminó.
+  const shown = filterItems(items, { query, filter: filter === 'low' ? 'all' : filter }).filter((i) => filter !== 'low' || i.status === 'low');
   const searching = Boolean(query.trim()) || filter !== 'all';
   const groups = groupByCategory(shown);
   $('#list').replaceChildren(...groups.map(({ category, items: groupItems }) => {
@@ -290,44 +335,91 @@ function render() {
   const empty = $('#empty');
   empty.hidden = shown.length > 0;
   if (!items.length) {
-    empty.replaceChildren(el('strong', {}, 'Tu alacena está vacía'), 'Tocá "Compré" para escanear la compra o agregá productos a mano.');
+    empty.replaceChildren(el('strong', {}, 'Tu alacena está vacía'), 'Tocá la bolsa violeta de abajo para cargar la compra, o agregá productos a mano.');
   } else if (!shown.length) {
     empty.replaceChildren(el('strong', {}, query.trim() ? `Nada con "${query.trim()}"` : filter === 'out' ? 'No falta nada' : 'Nada al mínimo'),
       query.trim() ? 'Podés agregarlo como producto nuevo.' : 'Todo tiene stock de sobra.');
   }
   $('#add-product').textContent = query.trim() && !shown.length ? `+ Agregar "${query.trim()}"` : '+ Agregar producto';
 
-  if ($('#move-dialog').open) renderMove();
+  if (tab === 'list') renderListTab();
+  if (tab === 'history') renderHistory();
+  if ($('#quick-dialog').open) renderQuick();
+  renderMoves();
+  if ($('#build-dialog').open) renderBuild();
+  if ($('#past-dialog').open) renderPast();
   if ($('#pantries-dialog').open) renderPantries();
   if ($('#pantry-dialog').open) renderPantry();
-  if ($('#shopping-dialog').open) renderShopping();
 }
 
 $('#search').addEventListener('input', (event) => { query = event.target.value; render(); });
 $('#pantry-button').addEventListener('click', () => { renderPantries(); openDialog($('#pantries-dialog')); });
-$('#open-shopping').addEventListener('click', () => { shoppingScope = 'one'; renderShopping(); openDialog($('#shopping-dialog')); });
-$('#open-settings').addEventListener('click', () => openDialog($('#settings-dialog')));
-$('#open-use').addEventListener('click', () => openMove('use'));
-$('#open-buy').addEventListener('click', () => openMove('buy'));
+$('#people-button').addEventListener('click', () => openPantry(pantryId));
+$('#open-settings').addEventListener('click', () => { renderTheme(); openDialog($('#settings-dialog')); });
+$('#open-use').addEventListener('click', () => openQuick('use'));
+$('#open-buy').addEventListener('click', () => openQuick('buy'));
 $('#add-product').addEventListener('click', () => newProduct({ pantry: pantryId, name: query.trim(), units: 1 }));
 
+// ---------- Pestañas: Alacena, Lista y Listas ----------
+
+let tab = 'pantry';
+
+function showTab(name) {
+  tab = name;
+  for (const t of ['pantry', 'list', 'history']) $(`#tab-${t}`).hidden = t !== name;
+  document.querySelectorAll('.tabbar button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === name));
+  document.querySelectorAll('.tabbar button[aria-current]').forEach((b) => b.setAttribute('aria-current', 'page'));
+  window.scrollTo(0, 0);
+  render();
+}
+
+document.querySelectorAll('.tabbar button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
 // ---------- Usé / Compré ----------
+// Una hoja rápida (un toque = una unidad) y, para cargar mucho de una vez o escanear, la pantalla completa.
 
 let moveMode = 'use';
 let movePantry = null;
 let moveQuery = '';
-/** Lo que se cargó con el diálogo abierto: [{ product, delta, note }]. */
+let quickQuery = '';
+/** Lo que se cargó con la hoja o la pantalla abierta: [{ product, delta, note }]. */
 let moveLog = [];
 
-function openMove(mode) {
+const moving = () => $('#quick-dialog').open || $('#move-dialog').open;
+
+function openQuick(mode) {
   moveMode = mode;
   movePantry = pantryId;
-  moveQuery = '';
+  quickQuery = '';
   moveLog = [];
+  $('#quick-search').value = '';
+  $('#quick-scan').hidden = !scannerAvailable();
+  $('#quick-more').hidden = mode !== 'buy';
+  renderQuick();
+  openDialog($('#quick-dialog'));
+}
+
+function openMove(mode, { scan = false } = {}) {
+  moveMode = mode;
+  movePantry ??= pantryId;
+  moveQuery = '';
   $('#move-search').value = '';
   $('#scan-area').hidden = !scannerAvailable();
   renderMove();
   openDialog($('#move-dialog'));
+  if (scan) startScan();
+}
+
+function renderMoves() {
+  if ($('#quick-dialog').open) renderQuick();
+  if ($('#move-dialog').open) renderMove();
+}
+
+function clearMoveSearch() {
+  moveQuery = '';
+  quickQuery = '';
+  $('#move-search').value = '';
+  $('#quick-search').value = '';
 }
 
 function logMove(productId, delta, note = '') {
@@ -335,21 +427,22 @@ function logMove(productId, delta, note = '') {
   if (entry) {
     entry.delta += delta;
     entry.note = note || entry.note;
-  } else {
+    if (!entry.delta) moveLog.splice(moveLog.indexOf(entry), 1);
+  } else if (delta) {
     moveLog.unshift({ product: productId, delta, note });
   }
 }
 
-/** Usar o comprar una unidad desde este diálogo. */
+/** Usar o comprar una unidad. */
 async function moveOne(productId) {
   const delta = moveMode === 'use' ? -1 : 1;
   const result = await change(movePantry, productId, delta);
   if (!result) return null;
   const note = moveMode === 'use' && statusOf(result.next.units, result.next.min) !== 'ok'
-    ? (result.next.units === 0 ? 'Se terminó: pasó a "Para comprar".' : 'Queda poco: pasó a "Para comprar".')
+    ? (result.next.units === 0 ? 'Se terminó: va a la lista del super.' : 'Queda poco: va a la lista del super.')
     : '';
   logMove(productId, delta, note);
-  renderMove();
+  renderMoves();
   return result;
 }
 
@@ -359,9 +452,9 @@ async function finishProduct(productId) {
   const units = previous?.units ?? 0;
   if (!units) return;
   await db.updateItem(movePantry, productId, { units: 0, uses: (previous.uses ?? 0) + 1 });
-  logMove(productId, -units, 'Se terminó: pasó a "Para comprar".');
+  logMove(productId, -units, 'Se terminó: va a la lista del super.');
   showToast(`${previous.name}: se terminó`, () => db.restoreItem(previous));
-  renderMove();
+  renderMoves();
 }
 
 function longPress(node, onLong, onTap) {
@@ -385,43 +478,34 @@ async function buyFromElsewhere(other, barcode = null) {
   const barcodes = [...new Set([...(other.barcodes ?? []), ...(barcode ? [barcode] : [])])];
   const id = await db.createItem(movePantry, { name: other.name, category: other.category ?? '', barcodes, units: 1, min: other.min ?? DEFAULT_MIN });
   logMove(id, 1, `Nuevo en ${pantryById(movePantry)?.name}.`);
-  renderMove();
+  renderMoves();
   return id;
 }
 
 function moveRow(product, units, status) {
-  const label = moveMode === 'use' ? '−' : '+';
   const elsewhere = units === undefined;
   const act = () => (elsewhere ? buyFromElsewhere(product) : moveOne(product.id));
   return el('div', { class: 'row' },
+    el('span', { class: `dot ${status ?? 'ok'}`, 'aria-hidden': 'true' }),
     el('button', { type: 'button', class: 'row-main', onclick: act },
       el('span', { class: 'row-name' }, product.name),
       el('span', { class: `row-sub ${status}` }, elsewhere ? `Está en ${pantryById(product.pantry)?.name ?? 'otra alacena'}` : leftText(units))),
-    el('button', { type: 'button', class: `round${moveMode === 'buy' ? ' plus' : ''}`, 'aria-label': `${moveMode === 'use' ? 'Usé' : 'Compré'} ${product.name}`, onclick: act }, label));
+    el('button', { type: 'button', class: `round${moveMode === 'buy' ? ' plus' : ''}`, 'aria-label': `${moveMode === 'use' ? 'Usé' : 'Compré'} ${product.name}`, onclick: act }, moveMode === 'use' ? '−' : '+'));
 }
 
 /** Para lo que no tiene código o el escáner no lee: un producto nuevo solo con el nombre. */
 function manualButton(name = '') {
   return el('button', {
     type: 'button',
-    class: 'button soft manual-add',
+    class: 'dashed manual-add',
     onclick: () => newProduct({ pantry: movePantry, name, units: 1, fromMove: true }),
   }, '+ Agregar a mano, sin código');
 }
 
-function renderMove() {
-  $('#mode-toggle').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === moveMode)));
-  if (!pantryById(movePantry)) movePantry = pantryId;
-  const pantry = pantryById(movePantry);
-  const several = data.pantries.length > 1;
-  $('#move-pantry').replaceChildren(
-    el('span', {}, `${moveMode === 'use' ? 'Sale de' : 'Va a'}: ${pantry?.name ?? ''}`),
-    ...(several ? [el('small', {}, 'Cambiar')] : []));
-  $('#move-pantry').disabled = !several;
-
+/** Lo que se ve debajo del buscador: lo encontrado, o los favoritos (Usé) o lo que faltaba (Compré). */
+function renderResults(container, text, { quick = false } = {}) {
   const items = itemsOf(data, movePantry);
-  const results = $('#move-results');
-  const text = moveQuery.trim();
+  text = text.trim();
   if (text) {
     // Al comprar se puede buscar entre todos los productos (también los de otras alacenas).
     const found = items.filter((i) => matches(i.product, text)).map((i) => moveRow(i.product, i.units, i.status));
@@ -431,52 +515,103 @@ function renderMove() {
     const code = cleanBarcode(text);
     const extra = [];
     if (code && /^\d{8,}$/.test(code) && !findByBarcode(data, code, movePantry)) {
-      extra.push(el('button', { type: 'button', class: 'row row-main create-row', onclick: () => handleCode(code) }, `Usar el código ${code}`));
+      extra.push(el('button', { type: 'button', class: 'create-row', onclick: () => handleCode(code) }, `Usar el código ${code}`));
     } else if (moveMode === 'buy' && !data.items.some((i) => normalize(i.name) === normalize(text))) {
-      extra.push(el('button', { type: 'button', class: 'row row-main create-row', onclick: () => newProduct({ pantry: movePantry, name: text, units: 1, fromMove: true }) }, `+ Agregar "${text}" como producto nuevo`));
+      extra.push(el('button', { type: 'button', class: 'create-row', onclick: () => newProduct({ pantry: movePantry, name: text, units: 1, fromMove: true }) }, `+ Agregar "${text}" como producto nuevo`));
     }
-    results.replaceChildren(found.length || extra.length
-      ? el('div', { class: 'rows card flat' }, found.slice(0, 30), extra)
+    container.replaceChildren(found.length || extra.length
+      ? el('div', { class: 'rows' }, found.slice(0, 30), extra)
       : el('p', { class: 'hint' }, `No hay nada con "${text}" en esta alacena.`));
   } else if (moveMode === 'use') {
     const favorites = favoritesOf(items, 9);
-    results.replaceChildren(
-      el('h3', { class: 'section-title' }, 'Lo que más usás'),
+    const rest = favorites.length ? [] : items.filter((i) => i.units > 0).slice(0, 12);
+    container.replaceChildren(
+      el('h3', { class: 'section-title' }, favorites.length ? 'Lo que más usás' : 'En la alacena'),
       favorites.length
         ? el('div', { class: 'favorites' }, favorites.map(({ product, units, status }) => longPress(
           el('button', { type: 'button', class: 'favorite' },
+            el('span', { class: 'minus', 'aria-hidden': 'true' }, '−1'),
             el('span', { class: 'letter', 'aria-hidden': 'true' }, product.name[0]),
             el('span', { class: 'name' }, product.name),
             el('span', { class: `left ${status}` }, leftText(units))),
           () => finishProduct(product.id),
           () => moveOne(product.id))))
-        : el('p', { class: 'hint' }, 'Acá van a aparecer las cosas que más usás. Mientras, buscalas o escaneá el paquete.'),
-      favorites.length ? el('p', { class: 'hint' }, 'Un toque descuenta 1. Mantener apretado: se terminó.') : null);
+        : rest.length
+          ? el('div', { class: 'rows' }, rest.map((i) => moveRow(i.product, i.units, i.status)))
+          : el('p', { class: 'hint' }, 'No hay nada con stock. Buscá o escaneá lo que usaste.'),
+      ...(favorites.length ? [el('p', { class: 'hint center' }, 'Un toque descuenta 1. Mantené apretado si se terminó.')] : []));
   } else {
     const missing = items.filter((i) => i.status !== 'ok');
-    results.replaceChildren(
+    container.replaceChildren(
       el('h3', { class: 'section-title' }, 'Lo que faltaba'),
       missing.length
-        ? el('div', { class: 'rows card flat' }, missing.map((i) => moveRow(i.product, i.units, i.status)))
-        : el('p', { class: 'hint' }, 'No faltaba nada. Escaneá o buscá lo que compraste.'),
-      manualButton());
+        ? el('div', { class: 'rows' }, missing.map((i) => moveRow(i.product, i.units, i.status)))
+        : el('p', { class: 'hint' }, 'No faltaba nada. Buscá lo que compraste.'),
+      ...(quick ? [] : [manualButton()]));
   }
-
-  $('#move-log-wrap').hidden = !moveLog.length;
-  $('#move-log').replaceChildren(...moveLog.map(({ product, delta, note }) => el('div', { class: 'row' },
-    el('div', { class: 'row-main' },
-      el('span', { class: 'row-name' }, productById(product)?.name ?? '—'),
-      note ? el('span', { class: 'log-note' }, note) : null),
-    el('span', { class: `log-delta ${delta < 0 ? 'minus' : 'plus'}` }, delta < 0 ? `−${-delta}` : `+${delta}`))));
 }
 
-$('#mode-toggle').addEventListener('click', (event) => {
-  const mode = event.target.closest('button')?.dataset.mode;
-  if (mode && mode !== moveMode) {
-    moveMode = mode;
-    renderMove();
-  }
+function renderQuick() {
+  if (!pantryById(movePantry)) movePantry = pantryId;
+  const pantry = pantryById(movePantry);
+  $('#quick-title').textContent = moveMode === 'use' ? '¿Qué usaste?' : '¿Qué compraste?';
+  $('#quick-sub').textContent = `${moveMode === 'use' ? 'Sale de' : 'Va a'} ${pantry?.name ?? ''}`;
+  renderResults($('#quick-results'), quickQuery, { quick: true });
+}
+
+// Tocar afuera de la hoja la cierra.
+$('#quick-dialog').addEventListener('click', (event) => { if (event.target === event.currentTarget) $('#quick-dialog').close(); });
+$('#quick-search').addEventListener('input', (event) => { quickQuery = event.target.value; renderQuick(); });
+$('#quick-scan').addEventListener('click', () => {
+  const mode = moveMode;
+  $('#quick-dialog').close();
+  openMove(mode, { scan: true });
 });
+$('#quick-more').addEventListener('click', () => {
+  $('#quick-dialog').close();
+  openMove('buy');
+});
+
+/** Lo cargado en esta vuelta, con − y + para corregir. */
+function logRow({ product, delta, note }) {
+  const name = productById(product)?.name ?? '—';
+  const sign = delta < 0 ? -1 : 1;
+  const fix = async (more) => {
+    const step = more ? sign : -sign;
+    const result = await change(movePantry, product, step, { toast: false });
+    if (result) logMove(product, step);
+    renderMove();
+  };
+  return el('div', { class: 'row' },
+    el('div', { class: 'row-main' },
+      el('span', { class: 'row-name' }, name),
+      note ? el('span', { class: 'log-note' }, note) : null),
+    el('div', { class: 'stepper' },
+      el('button', { type: 'button', 'aria-label': `Uno menos de ${name}`, onclick: () => fix(false) }, '−'),
+      el('span', { class: 'n' }, String(Math.abs(delta))),
+      el('button', { type: 'button', 'aria-label': `Uno más de ${name}`, onclick: () => fix(true) }, '+')));
+}
+
+function renderMove() {
+  if (!pantryById(movePantry)) movePantry = pantryId;
+  const pantry = pantryById(movePantry);
+  const several = data.pantries.length > 1;
+  const buying = moveMode === 'buy';
+  $('#move-title').textContent = buying ? 'Cargar la compra' : 'Usé';
+  $('#move-pantry').replaceChildren(
+    el('span', {}, `${buying ? 'Va a' : 'Sale de'}: ${pantry?.name ?? ''}`),
+    ...(several ? [el('small', {}, 'Cambiar')] : []));
+  $('#move-pantry').disabled = !several;
+  $('#move-new').hidden = !buying;
+  renderResults($('#move-results'), moveQuery);
+
+  const total = moveLog.reduce((sum, e) => sum + Math.abs(e.delta), 0);
+  $('#move-log-wrap').hidden = !moveLog.length;
+  $('#move-log-title').textContent = `${buying ? 'En esta compra' : 'Esta vez'} · ${unitsText(total)}`;
+  $('#move-log').replaceChildren(...moveLog.map(logRow));
+  $('#move-done').textContent = total ? `Listo · ${unitsText(total)} ${buying ? 'en' : 'de'} ${pantry?.name ?? ''}` : 'Listo';
+}
+
 $('#move-pantry').addEventListener('click', () => {
   const list = pantries();
   const index = list.findIndex((p) => p.id === movePantry);
@@ -484,9 +619,14 @@ $('#move-pantry').addEventListener('click', () => {
   renderMove();
 });
 $('#move-search').addEventListener('input', (event) => { moveQuery = event.target.value; renderMove(); });
+$('#move-new').addEventListener('click', () => newProduct({ pantry: movePantry, name: moveQuery.trim(), units: 1, fromMove: true }));
 $('#move-dialog').addEventListener('close', () => {
   stopScan();
   if (movePantry !== pantryId && moveLog.length) selectPantry(movePantry);
+  movePantry = null;
+});
+$('#quick-dialog').addEventListener('close', () => {
+  if (!$('#move-dialog').open && movePantry !== pantryId && moveLog.length) selectPantry(movePantry);
 });
 
 // ---------- Escáner ----------
@@ -607,12 +747,11 @@ async function handleCode(code) {
     lastCode = { code, at: Date.now() };
   }
   // Se cerró o se cambió algo mientras buscaba: no se carga nada.
-  if (!$('#move-dialog').open || mode !== moveMode || pantry !== movePantry) {
+  if (!moving() || mode !== moveMode || pantry !== movePantry) {
     if (scanning) setScanHint('Apuntá al código. ¿No lo lee? Escribí el nombre abajo.');
     return;
   }
-  moveQuery = '';
-  $('#move-search').value = '';
+  clearMoveSearch();
   const same = found && findSame(data, found, movePantry);
   if (same) {
     await moveSame(same, code);
@@ -659,7 +798,7 @@ function pickProductFor(code) {
           moveOne(product.id);
         },
       }, el('span', { class: 'row-name' }, product.name), el('span', { class: 'row-sub' }, leftText(units))))));
-    if (!items.length) $('#pick-results').replaceChildren(el('p', { class: 'hint', style: undefined }, 'No hay productos con ese nombre en esta alacena.'));
+    if (!items.length) $('#pick-results').replaceChildren(el('p', { class: 'hint' }, 'No hay productos con ese nombre en esta alacena.'));
   };
   $('#pick-search').oninput = renderPick;
   renderPick();
@@ -741,7 +880,7 @@ $('#product-form').addEventListener('submit', async (event) => {
       await db.deleteItem(current.pantry, current.productId);
       $('#product-dialog').close();
       showToast(`Quedaron juntos en ${twin.name}`);
-      if ($('#move-dialog').open) renderMove();
+      renderMoves();
       return;
     }
     await db.updateItem(current.pantry, current.productId, { name, category: current.category, units: current.units, min: current.min });
@@ -753,25 +892,23 @@ $('#product-form').addEventListener('submit', async (event) => {
       if (current.units) await db.changeStock(current.pantry, same.id, current.units);
       if (current.fromMove) {
         if (current.units) logMove(same.id, current.units);
-        moveQuery = '';
-        $('#move-search').value = '';
+        clearMoveSearch();
       }
       $('#product-dialog').close();
       showToast(`${same.name}: +${current.units}`);
-      if ($('#move-dialog').open) renderMove();
+      renderMoves();
       return;
     }
     const barcodes = current.barcode ? [current.barcode] : [];
     const id = await db.createItem(current.pantry, { name, category: current.category, barcodes, units: current.units, min: current.min });
     if (current.fromMove) {
       if (current.units) logMove(id, current.units);
-      moveQuery = '';
-      $('#move-search').value = '';
+      clearMoveSearch();
     }
   }
   $('#product-dialog').close();
   if (!current.productId) showToast(`${cleanName(name)}: agregado`);
-  if ($('#move-dialog').open) renderMove();
+  renderMoves();
 });
 
 $('#product-delete').addEventListener('click', async () => {
@@ -921,34 +1058,360 @@ function renderInvitations() {
   $('#invitations').replaceChildren(...invitationCards());
 }
 
-// ---------- Para comprar ----------
+// ---------- Lista del super ----------
 
-let shoppingScope = 'one';
+/** Armar una lista nueva: lo que falta, con su cantidad, y lo que se agregue a mano. */
+let build = null; // { lines: [{ key, name, product, qty, on, status, units }] }
 
-function renderShopping() {
-  const pantry = pantryById(pantryId);
-  const scope = $('#shopping-scope');
-  scope.hidden = data.pantries.length < 2;
-  scope.querySelector('[data-scope="one"]').textContent = pantry?.name ?? '';
-  scope.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.scope === shoppingScope)));
-  const groups = shoppingList(data, shoppingScope === 'one' ? pantryId : null);
-  if (!groups.length) {
-    $('#shopping-list').replaceChildren(el('div', { class: 'empty' }, el('strong', {}, 'No falta nada'), 'Cuando algo llegue al mínimo, aparece acá.'));
+function openBuild() {
+  if (openList(data, pantryId)) {
+    showTab('list');
     return;
   }
-  $('#shopping-list').replaceChildren(...groups.map(({ pantry: group, items }) => el('section', { class: 'shopping-group' },
-    shoppingScope === 'all' ? el('h3', { class: 'section-title' }, group.name) : null,
-    el('div', { class: 'rows card flat' }, items.map(({ product, units, status }) => el('div', { class: 'row' },
-      el('div', { class: 'row-main' },
-        el('span', { class: 'row-name' }, product.name),
-        el('span', { class: `row-sub ${status}` }, leftText(units))),
-      el('button', { type: 'button', class: 'round plus', 'aria-label': `Compré ${product.name}`, onclick: () => change(group.id, product.id, 1) }, '+')))))));
+  const { out, low } = listSuggestions(data, pantryId);
+  build = {
+    lines: [...out, ...low].map((i) => ({ key: i.product.id, name: i.product.name, product: i.product.id, qty: i.qty, on: true, status: i.status, units: i.units })),
+  };
+  renderBuild();
+  openDialog($('#build-dialog'));
 }
 
-$('#shopping-scope').addEventListener('click', (event) => {
-  const value = event.target.closest('button')?.dataset.scope;
-  if (value) { shoppingScope = value; renderShopping(); }
+function buildRow(line) {
+  const sub = line.status === 'out' ? 'Sin stock' : line.status === 'low' ? `Queda${line.units === 1 ? '' : 'n'} ${line.units}` : 'Agregado a mano';
+  const step = (n) => { line.qty = Math.max(1, Math.min(99, line.qty + n)); renderBuild(); };
+  return el('div', { class: `row build-line${line.on ? ' on' : ''}` },
+    el('button', {
+      type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(line.on), 'aria-label': `Llevar ${line.name}`,
+      onclick: () => { line.on = !line.on; renderBuild(); },
+    }, icon('check')),
+    el('div', { class: 'row-main' },
+      el('span', { class: 'row-name' }, line.name),
+      el('span', { class: `row-sub ${line.status}` }, sub)),
+    el('div', { class: 'stepper' },
+      el('button', { type: 'button', 'aria-label': `Uno menos de ${line.name}`, onclick: () => step(-1) }, '−'),
+      el('span', { class: 'n' }, String(line.qty)),
+      el('button', { type: 'button', 'aria-label': `Uno más de ${line.name}`, onclick: () => step(1) }, '+')));
+}
+
+function renderBuild() {
+  if (!build) return;
+  $('#build-pantry').textContent = pantryById(pantryId)?.name ?? '';
+  $('#build-date').textContent = formatDay(Date.now());
+  const groups = [['out', 'Sin stock'], ['low', 'Queda poco'], ['extra', 'Agregado a mano']]
+    .map(([status, title]) => [title, build.lines.filter((l) => l.status === status)])
+    .filter(([, lines]) => lines.length);
+  $('#build-lines').replaceChildren(...(groups.length
+    ? groups.flatMap(([title, lines]) => [el('h3', { class: 'section-title' }, title), el('div', { class: 'rows' }, lines.map(buildRow))])
+    : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Agregá lo que quieras comprar.')]));
+  const count = build.lines.filter((l) => l.on).length;
+  $('#build-create').textContent = count ? `Crear lista · ${count} ${count === 1 ? 'cosa' : 'cosas'}` : 'Crear lista';
+  $('#build-create').disabled = !count;
+}
+
+/** El producto de la alacena que se llama así (para poder sumarlo al terminar), o null. */
+const productNamed = (name) => data.items.find((i) => i.pantry === pantryId && normalize(i.name) === normalize(name)) ?? null;
+
+$('#build-add').addEventListener('click', async () => {
+  const name = await askText('Agregar a la lista', '', { placeholder: 'Pan, tomates…' });
+  if (!name || !build) return;
+  const product = productNamed(name);
+  build.lines.push({ key: `extra${Date.now()}`, name: cleanName(name), product: product?.id ?? null, qty: 1, on: true, status: 'extra', units: 0 });
+  renderBuild();
 });
+
+$('#build-create').addEventListener('click', async () => {
+  if (!build) return;
+  const lines = build.lines.filter((l) => l.on).map(({ name, product, qty }) => ({ name, product, qty }));
+  if (!lines.length) return;
+  const open = openList(data, pantryId);
+  if (open) for (const line of lines) await db.addListLine(pantryId, open.id, line);
+  else await db.createList(pantryId, lines);
+  build = null;
+  $('#build-dialog').close();
+  showTab('list');
+});
+
+/** Mientras se escribe un precio no se redibuja la lista (se perdería lo escrito); se hace al salir. */
+let listDirty = false;
+
+function lineRow(list, line) {
+  const last = lastPrice(data, pantryId, line.name, list.createdAt);
+  const qtyText = line.qty === 1 ? '1 unidad' : `${line.qty} unidades`;
+  const sub = last !== null ? `${qtyText} · la última vez ${formatMoney(last)}` : qtyText;
+  const input = el('input', {
+    inputmode: 'decimal',
+    placeholder: 'Precio',
+    enterkeyhint: 'done',
+    'aria-label': `Precio de ${line.name} (por unidad)`,
+    value: line.price === null ? '' : line.price.toLocaleString('es-AR', { maximumFractionDigits: 2 }),
+    onkeydown: (event) => { if (event.key === 'Enter') event.target.blur(); },
+    onchange: (event) => {
+      const price = parsePrice(event.target.value);
+      // Anotar el precio es porque ya está en el carrito.
+      db.updateListLine(pantryId, list.id, line.id, price !== null && !line.done ? { price, done: true } : { price });
+    },
+  });
+  return el('div', { class: `row line${line.done ? ' done' : ''}` },
+    el('button', {
+      type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(line.done),
+      'aria-label': line.done ? `Sacar del carrito: ${line.name}` : `Ya lo tengo: ${line.name}`,
+      onclick: () => db.updateListLine(pantryId, list.id, line.id, { done: !line.done }),
+    }, icon('check')),
+    el('button', { type: 'button', class: 'row-main', onclick: () => editLine(list, line) },
+      el('span', { class: 'row-name' }, line.name),
+      el('span', { class: 'row-sub' }, sub)),
+    el('label', { class: 'price' }, el('span', {}, '$'), input));
+}
+
+async function editLine(list, line) {
+  const text = await askText(`¿Cuántas unidades de ${line.name}?`, String(line.qty), { type: 'number', hint: 'Con 0 se saca de la lista.' });
+  if (text === null) return;
+  const qty = Math.floor(Number(text));
+  if (!Number.isFinite(qty)) return;
+  if (qty <= 0) await db.removeListLine(pantryId, list.id, line.id);
+  else await db.updateListLine(pantryId, list.id, line.id, { qty: Math.min(qty, 999) });
+}
+
+function listText(list) {
+  const lines = listLines(list);
+  const summary = listSummary(list);
+  return [
+    `Lista del super · ${formatDay(list.createdAt)}`,
+    ...lines.map((l) => `${l.done ? '✓' : '•'} ${l.name}${l.qty > 1 ? ` x${l.qty}` : ''}${l.done && l.price !== null ? ` — ${formatMoney(lineCost(l))}` : ''}`),
+    summary.total ? `Total: ${formatMoney(summary.total)}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+async function shareText(text) {
+  try {
+    if (navigator.share) await navigator.share({ title: 'LP Gamp', text });
+    else {
+      await navigator.clipboard.writeText(text);
+      showToast('Quedó copiada para pegarla donde quieras.');
+    }
+  } catch { /* no quiso compartir */ }
+}
+
+function renderListTab() {
+  const root = $('#tab-list');
+  if (root.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+    listDirty = true;
+    return;
+  }
+  listDirty = false;
+  const pantry = pantryById(pantryId);
+  const list = openList(data, pantryId);
+  if (!list) {
+    const missing = listSuggestions(data, pantryId);
+    const count = missing.out.length + missing.low.length;
+    root.classList.remove('has-footer');
+    root.replaceChildren(
+      el('header', { class: 'list-head' },
+        el('p', { class: 'eyebrow' }, `Lista del super · ${pantry.name}`),
+        el('h1', {}, 'Sin lista en curso')),
+      el('div', { class: 'empty' },
+        el('strong', {}, count ? `Faltan ${count} ${count === 1 ? 'cosa' : 'cosas'} en ${pantry.name}` : 'No falta nada por ahora'),
+        'Armá la lista con lo que falta. En el super vas marcando lo que ponés en el carrito y anotando cuánto salió.',
+        el('div', {}, el('button', { type: 'button', class: 'button primary large', onclick: openBuild }, icon('plus'), 'Armar la lista'))));
+    return;
+  }
+  const lines = listLines(list);
+  const pending = lines.filter((l) => !l.done);
+  const done = lines.filter((l) => l.done);
+  const summary = listSummary(list);
+  const today = formatDay(list.createdAt) === formatDay(Date.now());
+  root.classList.add('has-footer');
+  root.replaceChildren(
+    el('header', { class: 'list-head' },
+      el('div', { class: 'top' },
+        el('p', { class: 'eyebrow' }, `Lista del super · ${pantry.name}`),
+        el('div', { class: 'topbar-actions' },
+          el('button', { type: 'button', class: 'icon-button', 'aria-label': 'Compartir la lista', onclick: () => shareText(listText(list)) }, icon('share')),
+          el('button', {
+            type: 'button', class: 'icon-button', 'aria-label': 'Borrar esta lista', onclick: async () => {
+              const ok = await confirmAction('¿Borrar esta lista?', 'Se borra sin guardarse en las anteriores.', 'Borrar');
+              if (ok) db.deleteList(pantryId, list.id);
+            },
+          }, icon('trash')))),
+      el('h1', {}, formatDay(list.createdAt)),
+      el('p', { class: 'hint' }, `Armada ${today ? 'hoy' : ''} a las ${formatTime(list.createdAt)}`.replace('  ', ' ')),
+      el('div', { class: 'progress' },
+        el('div', { class: 'bar' }, el('span', { style: `width: ${summary.count ? Math.round((summary.done / summary.count) * 100) : 0}%` })),
+        el('span', {}, `${summary.done} de ${summary.count}`))),
+    el('div', { class: 'list-body' },
+      pending.length ? el('h3', { class: 'section-title' }, 'Falta') : null,
+      pending.length ? el('div', { class: 'rows' }, pending.map((l) => lineRow(list, l))) : null,
+      !pending.length && lines.length ? el('p', { class: 'hint' }, '¡Ya está todo en el carrito!') : null,
+      done.length ? el('h3', { class: 'section-title ok' }, 'En el carrito') : null,
+      done.length ? el('div', { class: 'rows' }, done.map((l) => lineRow(list, l))) : null,
+      el('button', {
+        type: 'button', class: 'dashed', onclick: async () => {
+          const name = await askText('Agregar a la lista', '', { placeholder: 'Pan, tomates…' });
+          if (name) db.addListLine(pantryId, list.id, { name, product: productNamed(name)?.id ?? null });
+        },
+      }, '+ Agregar a la lista')),
+    el('div', { class: 'list-footer' },
+      el('div', { class: 'total-line' }, el('span', {}, 'Gastado hasta ahora'), el('span', { class: 'big' }, formatMoney(summary.total))),
+      el('div', { class: 'finish-row' },
+        el('button', { type: 'button', class: 'button soft large', onclick: () => finishCurrent(false) }, 'Solo terminar'),
+        el('button', { type: 'button', class: 'button primary large', onclick: () => finishCurrent(true) }, icon('plus'), `Sumar a ${pantry.name} y terminar`)),
+      el('p', { class: 'hint center' }, 'Las dos guardan la lista con la fecha y los precios.')));
+}
+
+$('#tab-list').addEventListener('focusout', () => setTimeout(() => {
+  if (listDirty && !$('#tab-list').contains(document.activeElement)) renderListTab();
+}, 0));
+
+/** Termina la lista en curso; con `add`, suma a la alacena lo que está en el carrito. */
+async function finishCurrent(add) {
+  const list = openList(data, pantryId);
+  if (!list) return;
+  const pantry = pantryById(pantryId);
+  const bought = listLines(list).filter((l) => l.done);
+  if (!bought.length) {
+    const ok = await confirmAction('¿Terminar la lista?', 'No marcaste nada en el carrito. Igual queda guardada en las anteriores.', 'Terminar');
+    if (!ok) return;
+  }
+  if (add) {
+    for (const line of bought) {
+      let item = line.product ? data.items.find((i) => i.id === line.product && i.pantry === pantryId) : null;
+      item ??= findSame(data, line.name, pantryId);
+      if (item) await db.changeStock(pantryId, item.id, line.qty);
+      else await db.createItem(pantryId, { name: line.name, category: typeOf(line.name)?.category ?? '', units: line.qty });
+    }
+  }
+  await db.finishList(pantryId, list.id, add);
+  showToast(add && bought.length ? `Listo: lo del carrito se sumó a ${pantry.name}.` : 'Lista guardada en las anteriores.');
+  showTab('history');
+}
+
+// ---------- Listas anteriores ----------
+
+const weekday = (time) => new Date(time).toLocaleDateString('es-AR', { weekday: 'short' }).replace('.', '');
+
+function renderHistory() {
+  const root = $('#tab-history');
+  const pantry = pantryById(pantryId);
+  const open = openList(data, pantryId);
+  const months = pastLists(data, pantryId);
+  const current = open ? listSummary(open) : null;
+  root.replaceChildren(
+    el('header', { class: 'page-head' }, el('p', { class: 'eyebrow' }, pantry.name), el('h1', {}, 'Listas')),
+    el('div', { class: 'list-body' },
+      open ? el('button', { type: 'button', class: 'current-card', onclick: () => showTab('list') },
+        el('span', { class: 'text' },
+          el('small', {}, 'En curso'),
+          el('strong', {}, formatDay(open.createdAt)),
+          el('span', {}, `${current.done} de ${current.count} en el carrito · ${formatMoney(current.total)}`)),
+        icon('next')) : null,
+      months.flatMap(({ month, total, lists }) => [
+        el('h3', { class: 'section-title' }, el('span', {}, month), el('span', { class: 'month-total' }, `${formatMoney(total)} en ${lists.length} ${lists.length === 1 ? 'compra' : 'compras'}`)),
+        el('div', { class: 'rows' }, lists.map((list) => {
+          const s = listSummary(list);
+          return el('button', { type: 'button', class: 'row history-row', onclick: () => openPast(list.id) },
+            el('span', { class: 'day-box' }, el('span', { class: 'big' }, String(new Date(list.createdAt).getDate())), el('small', {}, weekday(list.createdAt))),
+            el('span', { class: 'row-main' },
+              el('span', { class: 'row-name' }, formatDay(list.createdAt)),
+              el('span', { class: 'row-sub' }, `${s.done} de ${s.count} compradas${list.added ? ` · sumada a ${pantry.name}` : ''}`)),
+            el('span', { class: 'amount' }, formatMoney(s.total)));
+        })),
+      ]),
+      !open && !months.length ? el('div', { class: 'empty' },
+        el('strong', {}, 'Todavía no hay listas'),
+        'Cuando termines una lista del super queda acá, con la fecha y lo que gastaste.') : null));
+}
+
+let shownList = null;
+
+function openPast(id) {
+  shownList = id;
+  renderPast();
+  openDialog($('#past-dialog'));
+}
+
+function renderPast() {
+  const list = data.lists.find((l) => l.id === shownList);
+  if (!list) {
+    $('#past-dialog').close();
+    return;
+  }
+  const pantry = pantryById(list.pantry);
+  const lines = listLines(list);
+  const summary = listSummary(list);
+  $('#past-pantry').textContent = pantry?.name ?? '';
+  $('#past-title').textContent = formatDay(list.createdAt);
+  $('#past-body').replaceChildren(
+    el('div', { class: 'past-total' },
+      el('div', {}, el('p', { class: 'hint' }, 'Total'), el('span', { class: 'big' }, formatMoney(summary.total))),
+      el('div', { style: 'text-align: right' },
+        el('strong', {}, `${summary.done} de ${summary.count} compradas`),
+        el('p', { class: 'hint' }, list.added ? `Sumada a ${pantry?.name ?? 'la alacena'}` : 'No se sumó a la alacena'))),
+    el('div', { class: 'rows' }, lines.map((line) => {
+      const last = line.done && line.price !== null ? lastPrice(data, list.pantry, line.name, list.createdAt) : null;
+      const change = last ? Math.round(((line.price - last) / last) * 100) : 0;
+      const sub = !line.done ? 'No se compró' : line.price === null ? `${line.qty} · sin precio` : `${line.qty} × ${formatMoney(line.price)}`;
+      return el('div', { class: `row line${line.done ? '' : ' skipped'}` },
+        el('span', { class: `dot ${line.done ? 'ok' : 'out'}`, 'aria-hidden': 'true' }),
+        el('div', { class: 'row-main' }, el('span', { class: 'row-name' }, line.name), el('span', { class: 'row-sub' }, sub)),
+        line.done && line.price !== null ? el('div', { class: 'paid' },
+          el('strong', {}, formatMoney(lineCost(line))),
+          change ? el('span', { class: `trend ${change > 0 ? 'up' : 'down'}` }, `${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% que la vez anterior`) : null) : null);
+    })));
+}
+
+$('#past-share').addEventListener('click', () => {
+  const list = data.lists.find((l) => l.id === shownList);
+  if (list) shareText(listText(list));
+});
+
+$('#past-repeat').addEventListener('click', async () => {
+  const list = data.lists.find((l) => l.id === shownList);
+  if (!list) return;
+  const lines = listLines(list).map(({ name, product, qty }) => ({
+    name, qty, product: product && data.items.some((i) => i.id === product && i.pantry === list.pantry) ? product : productNamed(name)?.id ?? null,
+  }));
+  if (list.pantry !== pantryId) selectPantry(list.pantry);
+  const open = openList(data, list.pantry);
+  if (open) for (const line of lines) await db.addListLine(list.pantry, open.id, line);
+  else await db.createList(list.pantry, lines);
+  $('#past-dialog').close();
+  showToast(open ? 'Se sumó a la lista en curso.' : 'Lista nueva armada.');
+  showTab('list');
+});
+
+$('#past-delete').addEventListener('click', async () => {
+  const list = data.lists.find((l) => l.id === shownList);
+  if (!list) return;
+  const ok = await confirmAction('¿Borrar esta lista?', `La lista del ${formatDay(list.createdAt)} se borra de las anteriores. No se puede deshacer.`, 'Borrar');
+  if (!ok) return;
+  $('#past-dialog').close();
+  db.deleteList(list.pantry, list.id);
+});
+
+// ---------- Tema: claro, oscuro o como el celular ----------
+
+function applyTheme() {
+  const choice = load(KEYS.theme) ?? 'auto';
+  if (choice === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = choice;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
+}
+
+function renderTheme() {
+  const choice = load(KEYS.theme) ?? 'auto';
+  $('#theme-choice').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === choice)));
+}
+
+$('#theme-choice').addEventListener('click', (event) => {
+  const value = event.target.closest('button')?.dataset.theme;
+  if (!value) return;
+  save(KEYS.theme, value);
+  applyTheme();
+  renderTheme();
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+applyTheme();
 
 // ---------- Cuenta ----------
 
@@ -1116,7 +1579,7 @@ db.start((signedIn) => {
   $('#sign-out').hidden = Boolean(user.demo);
   $('#demo-banner').hidden = !user.demo;
   showView('app');
-  render();
+  showTab(tab);
   if (!appStarted) {
     appStarted = true;
     (async () => {
