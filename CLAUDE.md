@@ -37,7 +37,11 @@ stock", verde = bien / en el carrito. En Ajustes: Claro / Oscuro / Como el celul
     invitó…" (inicio y lista de alacenas) y al aceptar pasa a `members`. La dueña saca personas y borra la alacena;
     las demás pueden salir.
 - Reglas de seguridad en `firestore.rules`: solo `members` leen y escriben; invitados solo pueden leer, aceptar o
-  rechazar. Sin probar contra Firestore real todavía. La configuración web de Firebase no es secreta y va en el repo.
+  rechazar. Cargadas y probadas en Firestore (proyecto `lp-gamp`, 2026-12-15). La configuración web de Firebase y
+  `android/app/google-services.json` no son secretos y van en el repo (el CI compila el APK con ese archivo).
+- **Sin `CapacitorHttp`:** desvía los pedidos de la página por el lado nativo y corta las conexiones abiertas de
+  Firestore (en Android nada llegaba al servidor). Open Food Facts acepta pedidos directos (CORS).
+- Escuchar los productos de una alacena recién creada falla hasta que el servidor la recibe: `watchItems` reintenta.
 
 ## Pantallas
 Tres pestañas abajo: Alacena, Lista y Listas.
