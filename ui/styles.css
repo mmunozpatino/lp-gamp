@@ -577,6 +577,15 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .pantry-main .ok { color: var(--ok-text); }
 .pantry-main .shared { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--accent-text); }
 .pantry .icon-button { background: var(--soft); }
+.pantry .pantry-edit { background: transparent; color: var(--muted); }
+
+/* Editar una alacena */
+.edit-name { margin-top: 6px; }
+.modal .edit-name input { margin: 0; background: var(--card-2); border-color: var(--border); }
+.modal .edit-name input:focus { border-color: var(--accent); }
+.edit-danger { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.edit-danger .hint { margin: 0; }
+.edit-danger .button { width: 100%; }
 #pantry-people .row { padding-right: 10px; }
 .invitations { display: flex; flex-direction: column; gap: 8px; }
 .invitations:empty { display: none; }

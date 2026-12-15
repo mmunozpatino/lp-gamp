@@ -167,6 +167,32 @@ export function peopleOf(pantry, me) {
 export const isShared = (pantry) => (pantry.members?.length ?? 0) > 1 || (pantry.invites?.length ?? 0) > 0;
 
 /**
+ * Qué puede hacer con una alacena quien mira (`me`, su uid): cambiarle el nombre puede cualquiera de sus personas;
+ * borrarla, solo quien la creó; las demás pueden salir.
+ */
+export function pantryActions(pantry, me) {
+  const owner = pantry.owner === me;
+  return { rename: true, delete: owner, leave: !owner };
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** El aviso antes de borrar una alacena: qué se pierde y quién deja de verla. Siempre termina en "No se puede deshacer." */
+export function deletePantryWarning(data, pantryId, me) {
+  const pantry = data.pantries.find((p) => p.id === pantryId);
+  const items = (data.items ?? []).filter((i) => i.pantry === pantryId).length;
+  const lists = (data.lists ?? []).filter((l) => l.pantry === pantryId).length;
+  const products = items ? count(items, 'producto', 'productos') : 'ningún producto';
+  const shopping = lists ? count(lists, 'lista del super', 'listas del super') : 'ninguna lista del super';
+  const lines = [`Se borra todo lo que tiene: ${products} y ${shopping}.`];
+  const others = pantry ? peopleOf(pantry, me).filter((p) => !p.me).map((p) => p.name.split(' ')[0]) : [];
+  if (others.length) lines.push(`${others.length === 1 ? others[0] : `${others.slice(0, -1).join(', ')} y ${others.at(-1)}`} ${others.length === 1 ? 'deja' : 'dejan'} de verla.`);
+  if (data.pantries.length === 1) lines.push('Es tu única alacena: vas a empezar con una nueva, vacía.');
+  lines.push('No se puede deshacer.');
+  return lines.join(' ');
+}
+
+/**
  * El cambio de stock al usar (-1) o comprar (+1) algo: nunca baja de 0, y usar suma uno a "uses" (de ahí salen
  * los favoritos). `changed` es false si no cambió nada (usar algo que ya está en 0).
  */

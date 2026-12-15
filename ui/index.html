@@ -261,6 +261,7 @@
     <div class="sheet-body">
       <div id="pantries-invitations" class="invitations"></div>
       <div id="pantries-list" class="pantries"></div>
+      <p class="hint center">Con el lápiz le cambiás el nombre o la borrás.</p>
       <button id="new-pantry" class="dashed" type="button">+ Nueva alacena</button>
     </div>
   </dialog>
@@ -342,6 +343,26 @@
         </div>
         <div id="settings-news" class="news"></div>
       </section>
+    </div>
+  </dialog>
+
+  <!-- Editar una alacena: cambiarle el nombre y borrarla (quien la creó) o salir (las demás) -->
+  <dialog id="pantry-edit-dialog" class="modal">
+    <form id="pantry-edit-form" method="dialog">
+      <h2>Editar alacena</h2>
+      <label class="field edit-name">
+        <span>Nombre</span>
+        <input id="pantry-edit-name" maxlength="80" autocomplete="off" required>
+      </label>
+      <div class="button-row end">
+        <button class="button" type="button" data-close>Cancelar</button>
+        <button class="button primary" type="submit">Guardar</button>
+      </div>
+    </form>
+    <div class="edit-danger">
+      <p id="pantry-edit-danger-hint" class="hint"></p>
+      <button id="pantry-edit-delete" class="button danger" type="button">Borrar alacena</button>
+      <button id="pantry-edit-leave" class="button danger" type="button">Salir de la alacena</button>
     </div>
   </dialog>
 
