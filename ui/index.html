@@ -38,7 +38,7 @@
           </span>
         </button>
         <div class="topbar-actions">
-          <button id="people-button" class="avatars" type="button" aria-label="Personas de esta alacena" hidden></button>
+          <button id="people-button" class="share-button" type="button" aria-haspopup="dialog"></button>
           <button id="open-settings" class="icon-button" type="button" aria-label="Ajustes">
             <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
           </button>
@@ -265,7 +265,7 @@
     </div>
   </dialog>
 
-  <!-- Una alacena: nombre, personas e invitaciones -->
+  <!-- Una alacena: nombre, compartir, salir o borrar -->
   <dialog id="pantry-dialog" class="sheet">
     <header class="sheet-header">
       <h2 id="pantry-title"></h2>
@@ -275,15 +275,37 @@
       <div class="button-row">
         <button id="pantry-rename" class="button small" type="button">Cambiar el nombre</button>
       </div>
-      <h3 class="section-title">Personas</h3>
-      <p class="hint">Cada alacena se comparte por separado. Las personas de acá ven y cargan lo mismo que vos.</p>
-      <div id="pantry-people" class="rows card flat"></div>
-      <p id="pantry-demo" class="banner" hidden>En el modo de prueba nadie más puede entrar: la invitación queda anotada, nada más.</p>
-      <button id="pantry-invite" class="button primary large" type="button">+ Invitar a alguien</button>
+      <button id="pantry-share" class="share-row" type="button"></button>
       <div class="button-row danger-row">
         <button id="pantry-leave" class="button small danger" type="button">Salir de esta alacena</button>
         <button id="pantry-delete" class="button small danger" type="button">Borrar alacena</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- Compartir una alacena: invitar, invitaciones pendientes y personas -->
+  <dialog id="share-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2 id="share-title"></h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <p class="hint">Las personas que sumes ven y cargan lo mismo que vos en esta alacena. Cada alacena se comparte por separado.</p>
+      <form id="share-form" class="card share-form" novalidate>
+        <label for="share-email"><strong>Invitar con su mail de Google</strong></label>
+        <div class="share-field">
+          <input id="share-email" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nombre@gmail.com" maxlength="120">
+          <button class="button primary" type="submit">Invitar</button>
+        </div>
+        <p id="share-error" class="hint error" role="alert"></p>
+        <p class="hint">Después te deja mandarle un mensaje con el link. Cuando entre a LP Gamp con esa cuenta, acepta y listo.</p>
+      </form>
+      <p id="share-demo" class="banner" hidden>En el modo de prueba nadie más puede entrar: la invitación queda anotada, nada más.</p>
+      <h3 id="share-pending-title" class="section-title">Esperando que acepten</h3>
+      <div id="share-pending" class="rows card flat"></div>
+      <h3 class="section-title">Con quién la compartís</h3>
+      <div id="share-people" class="rows card flat"></div>
+      <p id="share-alone" class="hint center">Por ahora la ves solo vos.</p>
     </div>
   </dialog>
 

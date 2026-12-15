@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import {
-  CATEGORIES, DEFAULT_MIN, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame,
-  formatDay, formatMoney, formatTime, groupByCategory, isShared, itemsOf, lastPrice, lineCost, listLines, listSuggestions,
+  CATEGORIES, DEFAULT_MIN, checkInvite, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame,
+  formatDay, formatMoney, formatTime, groupByCategory, inviteMessage, isShared, itemsOf, lastPrice, lineCost, listLines, listSuggestions,
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
   statusOf, summaryOf, typeOf,
 } from './pantry.js';
@@ -53,6 +53,7 @@ const ICONS = {
   check: 'M5 12l5 5 9-10',
   plus: 'M12 5v14M5 12h14',
   list: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
+  addPerson: 'M15 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 8v6M16 11h6',
   people: 'M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1.5a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
@@ -273,11 +274,22 @@ function renderListBanner(summary) {
     icon('next'));
 }
 
-function renderAvatars(pantry) {
+/** Arriba, siempre a la vista: "Compartir" si la ve solo una persona; si no, las caras de quienes la comparten. */
+function renderShareButton(pantry) {
   const button = $('#people-button');
   const people = peopleOf(pantry, user.uid);
-  button.hidden = !isShared(pantry);
-  button.replaceChildren(...people.slice(0, 3).map((person, index) => el('span', { class: `avatar${index % 2 ? ' alt' : ''}` }, person.name[0].toUpperCase())));
+  const pending = pantry.invites?.length ?? 0;
+  button.setAttribute('aria-label', isShared(pantry) ? `Compartir ${pantry.name}: ${sharedText(pantry)}` : `Compartir ${pantry.name}`);
+  if (!isShared(pantry)) {
+    button.classList.remove('with-people');
+    button.replaceChildren(icon('addPerson'), el('span', {}, 'Compartir'));
+    return;
+  }
+  button.classList.add('with-people');
+  button.replaceChildren(
+    ...people.slice(0, 3).map((person, index) => el('span', { class: `avatar${index % 2 ? ' alt' : ''}` }, person.name[0].toUpperCase())),
+    pending ? el('span', { class: 'avatar pending' }, '?') : null,
+    el('span', { class: 'avatar add' }, icon('plus')));
 }
 
 function render() {
@@ -299,7 +311,7 @@ function render() {
   const pantry = pantryById(pantryId);
   $('#pantry-name').textContent = pantry.name;
   $('#search').placeholder = `Buscar en ${pantry.name}`;
-  renderAvatars(pantry);
+  renderShareButton(pantry);
   renderInvitations();
   document.title = `${pantry.name} · LP Gamp`;
 
@@ -353,11 +365,12 @@ function render() {
   if ($('#past-dialog').open) renderPast();
   if ($('#pantries-dialog').open) renderPantries();
   if ($('#pantry-dialog').open) renderPantry();
+  if ($('#share-dialog').open) renderShare();
 }
 
 $('#search').addEventListener('input', (event) => { query = event.target.value; render(); });
 $('#pantry-button').addEventListener('click', () => { renderPantries(); openDialog($('#pantries-dialog')); });
-$('#people-button').addEventListener('click', () => openPantry(pantryId));
+$('#people-button').addEventListener('click', () => openShare(pantryId));
 $('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); openDialog($('#settings-dialog')); });
 $('#open-use').addEventListener('click', () => openQuick('use'));
 $('#open-buy').addEventListener('click', () => openQuick('buy'));
@@ -954,7 +967,7 @@ $('#new-pantry').addEventListener('click', async () => {
   $('#pantries-dialog').close();
 });
 
-// ---------- Una alacena: nombre, personas e invitaciones ----------
+// ---------- Una alacena: nombre, compartir, salir o borrar ----------
 
 let shownPantry = null;
 
@@ -972,26 +985,13 @@ function renderPantry() {
   }
   const mine = pantry.owner === user.uid;
   $('#pantry-title').textContent = pantry.name;
-  $('#pantry-people').replaceChildren(...peopleOf(pantry, user.uid).map((person) => el('div', { class: 'row' },
-    el('div', { class: 'avatar', 'aria-hidden': 'true' }, person.name[0].toUpperCase()),
-    el('div', { class: 'row-main' },
-      el('span', { class: 'row-name' }, person.me ? `${person.name} (vos)` : person.name),
-      el('span', { class: 'row-sub' }, [person.owner ? 'La creó' : '', person.email].filter(Boolean).join(' · '))),
-    mine && !person.me ? el('button', {
-      type: 'button', class: 'button small', onclick: async () => {
-        const ok = await confirmAction(`¿Sacar a ${person.name}?`, `Deja de ver ${pantry.name}. Podés volver a invitarla cuando quieras.`, 'Sacar');
-        if (ok) db.removeMember(pantry.id, person.uid);
-      },
-    }, 'Sacar') : null)),
-  ...(pantry.invites ?? []).map((email) => el('div', { class: 'row' },
-    el('div', { class: 'avatar pending', 'aria-hidden': 'true' }, '?'),
-    el('div', { class: 'row-main' },
-      el('span', { class: 'row-name' }, email),
-      el('span', { class: 'row-sub low' }, 'Invitación pendiente')),
-    el('button', { type: 'button', class: 'button small', onclick: () => db.cancelInvite(pantry.id, email) }, 'Cancelar'))));
+  const shared = sharedText(pantry);
+  $('#pantry-share').replaceChildren(
+    el('span', { class: 'badge-icon' }, icon('addPerson')),
+    el('span', { class: 'text' }, el('strong', {}, 'Compartir'), el('small', {}, shared || 'Por ahora la ves solo vos')),
+    icon('next'));
   $('#pantry-leave').hidden = mine;
   $('#pantry-delete').hidden = !mine;
-  $('#pantry-demo').hidden = !user.demo;
 }
 
 $('#pantry-rename').addEventListener('click', async () => {
@@ -1000,24 +1000,87 @@ $('#pantry-rename').addEventListener('click', async () => {
   if (name) db.renamePantry(pantry.id, name);
 });
 
-$('#pantry-invite').addEventListener('click', async () => {
-  const pantry = pantryById(shownPantry);
-  const email = await askText(`Invitar a ${pantry.name}`, '', { type: 'email', placeholder: 'mail de Google', hint: 'Va a ver esta alacena cuando entre a LP Gamp con esa cuenta de Google y acepte.' });
-  if (!email) return;
-  const clean = await db.invite(pantry.id, email);
-  if (!clean) {
-    showToast('Ese mail no parece válido.');
-    return;
-  }
-  const link = 'https://mmunozpatino.github.io/lp-gamp/';
-  const text = `Te invité a "${pantry.name}" en LP Gamp. Entrá con tu cuenta de Google (${clean}) desde ${link} o desde la app.`;
+$('#pantry-share').addEventListener('click', () => openShare(shownPantry));
+
+// ---------- Compartir una alacena: invitar, invitaciones pendientes y personas ----------
+
+const APP_LINK = 'https://mmunozpatino.github.io/lp-gamp/';
+let sharePantry = null;
+
+function openShare(id) {
+  sharePantry = id;
+  $('#share-email').value = '';
+  $('#share-error').textContent = '';
+  renderShare();
+  openDialog($('#share-dialog'));
+}
+
+/** Mandarle (o volver a mandarle) a alguien el mensaje con el link: la invitación ya quedó anotada. */
+async function sendInvite(pantry, email) {
+  const text = inviteMessage(pantry.name, email, APP_LINK);
   try {
     if (navigator.share) await navigator.share({ title: 'LP Gamp', text });
     else {
       await navigator.clipboard.writeText(text);
-      showToast('Invitación lista: el mensaje quedó copiado para mandárselo.');
+      showToast('El mensaje quedó copiado: pegalo en un chat o un mail para mandárselo.');
     }
   } catch { /* no quiso compartir: la invitación igual quedó */ }
+}
+
+function renderShare() {
+  const pantry = pantryById(sharePantry);
+  if (!pantry) {
+    $('#share-dialog').close();
+    return;
+  }
+  const mine = pantry.owner === user.uid;
+  const people = peopleOf(pantry, user.uid);
+  const invites = pantry.invites ?? [];
+  $('#share-title').textContent = `Compartir ${pantry.name}`;
+  $('#share-demo').hidden = !user.demo;
+  $('#share-pending-title').hidden = !invites.length;
+  $('#share-pending').hidden = !invites.length;
+  $('#share-pending').replaceChildren(...invites.map((email) => el('div', { class: 'row' },
+    el('div', { class: 'avatar pending', 'aria-hidden': 'true' }, '?'),
+    el('div', { class: 'row-main' },
+      el('span', { class: 'row-name' }, email),
+      el('span', { class: 'row-sub low' }, 'Todavía no aceptó')),
+    el('button', { type: 'button', class: 'icon-button soft', 'aria-label': `Volver a mandarle el mensaje a ${email}`, onclick: () => sendInvite(pantry, email) }, icon('share')),
+    el('button', {
+      type: 'button', class: 'button small', onclick: async () => {
+        await db.cancelInvite(pantry.id, email);
+        showToast(`Invitación a ${email} cancelada`);
+      },
+    }, 'Cancelar'))));
+  $('#share-people').replaceChildren(...people.map((person) => el('div', { class: 'row' },
+    el('div', { class: `avatar${person.me ? '' : ' alt'}`, 'aria-hidden': 'true' }, person.name[0].toUpperCase()),
+    el('div', { class: 'row-main' },
+      el('span', { class: 'row-name' }, person.me ? `${person.name} (vos)` : person.name),
+      el('span', { class: 'row-sub' }, [person.owner ? 'La creó' : '', person.email].filter(Boolean).join(' · '))),
+    mine && !person.me ? el('button', {
+      type: 'button', class: 'button small danger', onclick: async () => {
+        const ok = await confirmAction(`¿Sacar a ${person.name}?`, `Deja de ver ${pantry.name}. Podés volver a invitarla cuando quieras.`, 'Sacar');
+        if (ok) db.removeMember(pantry.id, person.uid);
+      },
+    }, 'Sacar') : null)));
+  $('#share-alone').hidden = people.length > 1 || invites.length > 0;
+}
+
+$('#share-email').addEventListener('input', () => { $('#share-error').textContent = ''; });
+
+$('#share-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const pantry = pantryById(sharePantry);
+  const { email, error } = checkInvite(pantry, $('#share-email').value);
+  if (error) {
+    $('#share-error').textContent = error;
+    return;
+  }
+  await db.invite(pantry.id, email);
+  $('#share-email').value = '';
+  $('#share-email').blur();
+  showToast(`Invitaste a ${email}`);
+  await sendInvite(pantry, email);
 });
 
 $('#pantry-leave').addEventListener('click', async () => {

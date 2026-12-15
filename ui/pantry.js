@@ -167,6 +167,23 @@ export function peopleOf(pantry, me) {
 export const isShared = (pantry) => (pantry.members?.length ?? 0) > 1 || (pantry.invites?.length ?? 0) > 0;
 
 /**
+ * Antes de invitar a alguien a una alacena: { email } limpio si se puede, o { error } con el porqué (mail que no
+ * parece un mail, alguien que ya está o que ya tiene la invitación).
+ */
+export function checkInvite(pantry, text) {
+  const email = cleanEmail(text);
+  if (!email) return { error: 'Ese mail no parece válido.' };
+  const member = Object.values(pantry.people ?? {}).some((p) => String(p.email ?? '').toLowerCase() === email);
+  if (member) return { error: `${email} ya está en ${pantry.name}.` };
+  if ((pantry.invites ?? []).includes(email)) return { error: `${email} ya tiene la invitación: podés volver a mandarle el mensaje.` };
+  return { email };
+}
+
+/** El mensaje para avisarle a alguien que lo invitaron a una alacena. */
+export const inviteMessage = (pantryName, email, link) =>
+  `Te invité a "${pantryName}" en LP Gamp, para ver y cargar juntos lo que hay. Entrá con tu cuenta de Google (${email}) desde ${link} o desde la app y aceptá la invitación.`;
+
+/**
  * El cambio de stock al usar (-1) o comprar (+1) algo: nunca baja de 0, y usar suma uno a "uses" (de ahí salen
  * los favoritos). `changed` es false si no cambió nada (usar algo que ya está en 0).
  */

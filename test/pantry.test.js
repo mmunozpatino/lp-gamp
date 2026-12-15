@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  changeUnits, cleanBarcode, cleanEmail, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame, typeOf,
+  changeUnits, checkInvite, cleanBarcode, cleanEmail, cleanName, inviteMessage, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame, typeOf,
   groupByCategory, isShared, itemsOf, matches, nameFromOpenFoodFacts, peopleOf, shoppingList, statusOf, summaryOf,
 } from '../ui/pantry.js';
 
@@ -84,6 +84,18 @@ test('personas de una alacena compartida', () => {
   assert.ok(isShared(data.pantries[0]));
   assert.ok(!isShared(data.pantries[1]));
   assert.ok(isShared({ members: ['u1'], invites: ['a@b.com'] }));
+});
+
+test('invitar: mail válido, ni alguien que ya está ni una invitación repetida', () => {
+  const casa = { ...data.pantries[0], invites: ['leo@x.com'] };
+  assert.deepEqual(checkInvite(casa, '  Juli@X.com '), { email: 'juli@x.com' });
+  assert.match(checkInvite(casa, 'juli').error, /no parece válido/);
+  assert.match(checkInvite(casa, 'ANA@x.com').error, /ya está en Casa/);
+  assert.match(checkInvite(casa, 'leo@x.com').error, /ya tiene la invitación/);
+  const text = inviteMessage('Casa', 'juli@x.com', 'https://ejemplo.test/');
+  assert.match(text, /"Casa"/);
+  assert.match(text, /juli@x\.com/);
+  assert.match(text, /https:\/\/ejemplo\.test\//);
 });
 
 test('usar y comprar: nunca baja de 0 y usar cuenta para favoritos', () => {
