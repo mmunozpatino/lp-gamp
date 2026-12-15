@@ -514,3 +514,5 @@ html.scanning #move-dialog .destination { background: var(--card-2); }
 .invitation strong { display: block; }
 .invitation .button-row { justify-content: flex-end; margin-top: 6px; }
 #invitations:not(:empty) { margin: 4px 0 10px; }
+.manual-add { width: 100%; margin-top: 12px; }
+html.scanning dialog:not(#move-dialog) { background: var(--card, #14151c); }

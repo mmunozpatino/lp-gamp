@@ -89,6 +89,8 @@ const waitingToOpen = [];
 
 function openDialog(dialog) {
   if (dialog.open) return;
+  // Con la cámara prendida la página es transparente: cualquier otra ventana se vería mezclada con la imagen.
+  if (dialog.id !== 'move-dialog') stopScan();
   if (pendingBacks > 0) {
     if (!waitingToOpen.includes(dialog)) waitingToOpen.push(dialog);
     return;
@@ -398,6 +400,15 @@ function moveRow(product, units, status) {
     el('button', { type: 'button', class: `round${moveMode === 'buy' ? ' plus' : ''}`, 'aria-label': `${moveMode === 'use' ? 'Usé' : 'Compré'} ${product.name}`, onclick: act }, label));
 }
 
+/** Para lo que no tiene código o el escáner no lee: un producto nuevo solo con el nombre. */
+function manualButton(name = '') {
+  return el('button', {
+    type: 'button',
+    class: 'button soft manual-add',
+    onclick: () => newProduct({ pantry: movePantry, name, units: 1, fromMove: true }),
+  }, '+ Agregar a mano, sin código');
+}
+
 function renderMove() {
   $('#mode-toggle').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === moveMode)));
   if (!pantryById(movePantry)) movePantry = pantryId;
@@ -405,7 +416,7 @@ function renderMove() {
   const several = data.pantries.length > 1;
   $('#move-pantry').replaceChildren(
     el('span', {}, `${moveMode === 'use' ? 'Sale de' : 'Va a'}: ${pantry?.name ?? ''}`),
-    several ? el('small', {}, 'Cambiar') : null);
+    ...(several ? [el('small', {}, 'Cambiar')] : []));
   $('#move-pantry').disabled = !several;
 
   const items = itemsOf(data, movePantry);
@@ -447,7 +458,8 @@ function renderMove() {
       el('h3', { class: 'section-title' }, 'Lo que faltaba'),
       missing.length
         ? el('div', { class: 'rows card flat' }, missing.map((i) => moveRow(i.product, i.units, i.status)))
-        : el('p', { class: 'hint' }, 'No faltaba nada. Escaneá o buscá lo que compraste.'));
+        : el('p', { class: 'hint' }, 'No faltaba nada. Escaneá o buscá lo que compraste.'),
+      manualButton());
   }
 
   $('#move-log-wrap').hidden = !moveLog.length;
@@ -506,7 +518,7 @@ async function startScan() {
     document.documentElement.classList.add('scanning');
     scanning = true;
     $('#scan-start').hidden = true;
-    setScanHint('Apuntá al código de barras');
+    setScanHint('Apuntá al código. ¿No lo lee? Escribí el nombre abajo.');
     const F = lib.BarcodeFormat;
     await lib.BarcodeScanner.startScan({ formats: [F.Ean13, F.Ean8, F.UpcA, F.UpcE, F.Code128, F.Code39, F.Itf] });
   } catch (error) {
@@ -596,7 +608,7 @@ async function handleCode(code) {
   }
   // Se cerró o se cambió algo mientras buscaba: no se carga nada.
   if (!$('#move-dialog').open || mode !== moveMode || pantry !== movePantry) {
-    if (scanning) setScanHint('Apuntá al código de barras');
+    if (scanning) setScanHint('Apuntá al código. ¿No lo lee? Escribí el nombre abajo.');
     return;
   }
   moveQuery = '';
@@ -718,6 +730,8 @@ $('#product-form').addEventListener('submit', async (event) => {
     return;
   }
   const current = editing;
+  // Sin categoría elegida, la del tipo de producto ("Lavandina" → Limpieza).
+  if (!current.productId && !current.category) current.category = typeOf(name)?.category ?? '';
   if (current.productId) {
     // Ponerle el nombre de otro producto de la alacena los une: unidades y códigos juntos.
     const twin = data.items.find((i) => i.pantry === current.pantry && i.id !== current.productId && normalize(i.name) === normalize(name));
