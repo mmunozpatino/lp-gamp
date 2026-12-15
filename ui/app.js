@@ -8,7 +8,8 @@ import {
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, openUrl } from './updates.js';
 
 const KEYS = {
-  pantry: 'lp-gamp:alacena',
+  // La alacena elegida, aparte en el modo de prueba: al salir se vuelve a la que se tenía en la cuenta.
+  pantry: db.testModeChosen ? 'lp-gamp:alacena-prueba' : 'lp-gamp:alacena',
   closed: 'lp-gamp:categorias-cerradas',
   newsSeen: 'lp-gamp:novedades-vistas',
   dismissed: 'lp-gamp:aviso-descartado',
@@ -1436,6 +1437,26 @@ $('#sign-in').addEventListener('click', async () => {
   }
 });
 
+// Modo de prueba elegido a propósito: datos aparte, en este dispositivo. Se recarga para cambiar de dónde se lee.
+$('#try-test-mode').addEventListener('click', () => {
+  db.setTestMode(true);
+  location.reload();
+});
+
+$('#enter-test-mode').addEventListener('click', async () => {
+  const ok = await confirmAction('¿Usar el modo de prueba?',
+    'Vas a ver alacenas de prueba, que quedan solo en este dispositivo y nunca pasan a tu cuenta. Tus datos no se tocan. Para volver: Ajustes > Salir del modo de prueba.',
+    'Usar modo de prueba', { danger: false });
+  if (!ok) return;
+  db.setTestMode(true);
+  location.reload();
+});
+
+$('#leave-test-mode').addEventListener('click', () => {
+  db.setTestMode(false);
+  location.reload();
+});
+
 $('#sign-out').addEventListener('click', async () => {
   const ok = await confirmAction('¿Cerrar sesión?', 'Tus alacenas quedan guardadas en tu cuenta de Google.', 'Cerrar sesión');
   if (!ok) return;
@@ -1602,8 +1623,14 @@ db.start(async (signedIn) => {
     return;
   }
   $('#account-name').textContent = user.name;
-  $('#account-email').textContent = user.demo ? 'Los datos quedan solo en este dispositivo.' : user.email;
+  $('#account-email').textContent = db.testModeChosen ? 'Los datos de prueba quedan solo en este dispositivo, aparte de los de tu cuenta.'
+    : user.demo ? 'Los datos quedan solo en este dispositivo.' : user.email;
   $('#sign-out').hidden = Boolean(user.demo);
+  $('#enter-test-mode').hidden = !db.canEnterTestMode;
+  $('#leave-test-mode').hidden = !db.testModeChosen;
+  $('#demo-banner').textContent = db.testModeChosen
+    ? 'Modo de prueba: estos datos no son los de tu cuenta y no pasan a ella. Para salir: Ajustes.'
+    : 'Modo de prueba: los datos quedan solo en este dispositivo.';
   $('#demo-banner').hidden = !user.demo;
   showView('app');
   showTab(tab);

@@ -132,6 +132,7 @@ h1, h2, .big { font-family: var(--head); font-weight: 800; letter-spacing: -0.02
 @keyframes pulse { 50% { opacity: 0.55; } }
 .login h1 { margin: 10px 0 0; font-size: 2rem; }
 .login-text { margin: 0 0 14px; color: var(--muted); max-width: 300px; line-height: 1.45; }
+.login-hint { margin: 0; max-width: 280px; }
 
 /* ---------- Pestañas ---------- */
 

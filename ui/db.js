@@ -1,6 +1,6 @@
 // Dónde se guardan los datos. Con la configuración de Firebase (firebase-config.js): en Firestore, con login de
-// Google; funciona sin conexión y se sincroniza solo. Sin configuración: modo de prueba, en este dispositivo
-// (localStorage), con un usuario de prueba.
+// Google; funciona sin conexión y se sincroniza solo. Sin configuración, o con el modo de prueba elegido en este
+// dispositivo (enterTestMode): en este dispositivo (localStorage), con un usuario de prueba, sin tocar Firestore.
 //
 // En Firestore:
 //   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email } }, invites: [mail] }
@@ -13,12 +13,26 @@
 // operaciones de abajo.
 
 import { firebaseConfig } from './firebase-config.js';
-import { DEFAULT_MIN, changeUnits, cleanBarcode, cleanEmail, cleanName, demoImport, hasDemoData } from './pantry.js';
+import {
+  DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, changeUnits, cleanBarcode, cleanEmail, cleanName, demoImport, hasDemoData, storageMode,
+} from './pantry.js';
 
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[-.]/g, '').slice(0, 20);
 
 export const isNative = () => Boolean(window.Capacitor?.isNativePlatform?.());
-export const demoMode = !firebaseConfig;
+const mode = storageMode(Boolean(firebaseConfig), localStorage.getItem(TEST_MODE_KEY) === 'si');
+/** Sin cuenta: los datos quedan en este dispositivo y no se toca Firestore. */
+export const demoMode = mode.demo;
+/** Modo de prueba elegido a propósito: se puede volver a la cuenta. */
+export const testModeChosen = mode.canLeave;
+/** Se puede elegir el modo de prueba (hay cuenta configurada y no se está en él). */
+export const canEnterTestMode = Boolean(firebaseConfig) && !mode.demo;
+
+/** Entra o sale del modo de prueba en este dispositivo. Hay que recargar la página para que tome efecto. */
+export function setTestMode(on) {
+  if (on) localStorage.setItem(TEST_MODE_KEY, 'si');
+  else localStorage.removeItem(TEST_MODE_KEY);
+}
 
 let lib = null;
 let backend = null;
@@ -50,7 +64,6 @@ const drop = () => ({ __op: 'delete' });
 
 // ---------- Modo de prueba ----------
 
-const LOCAL_KEY = 'lp-gamp:datos-v2';
 
 function applyField(target, key, value) {
   const parts = key.split('.');
@@ -67,7 +80,7 @@ function applyField(target, key, value) {
 function localBackend() {
   let saved = null;
   try {
-    saved = JSON.parse(localStorage.getItem(LOCAL_KEY));
+    saved = JSON.parse(localStorage.getItem(mode.key));
   } catch { /* datos rotos: empieza de cero */ }
   // Todo lo guardado; la pantalla ve, como en Firestore, solo sus alacenas y las invitaciones a su mail.
   let all = { pantries: saved?.pantries ?? [], items: saved?.items ?? [], lists: saved?.lists ?? [] };
@@ -105,7 +118,7 @@ function localBackend() {
         next[key] = docs;
       }
       all = next;
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(all));
+      localStorage.setItem(mode.key, JSON.stringify(all));
       show();
     },
   };
@@ -262,14 +275,15 @@ export async function signIn() {
   }
 }
 
-// ---------- Datos del modo de prueba ----------
+// ---------- Datos sin cuenta ----------
+// Los de antes del login (o sin configuración), no los del modo de prueba elegido: esos van aparte y nunca se pasan.
 
 // En este dispositivo ya se pasaron (o se dijo que no): no se vuelve a preguntar.
 const DEMO_DONE_KEY = 'lp-gamp:datos-de-prueba';
 
 function savedDemoData() {
   try {
-    return JSON.parse(localStorage.getItem(LOCAL_KEY));
+    return JSON.parse(localStorage.getItem(NO_ACCOUNT_DATA_KEY));
   } catch {
     return null;
   }

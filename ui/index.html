@@ -20,6 +20,8 @@
     <p class="login-text">El stock de tus alacenas, en el celular y en la web.</p>
     <button id="sign-in" class="button primary large" type="button">Entrar con Google</button>
     <p id="sign-in-error" class="hint error" aria-live="polite"></p>
+    <button id="try-test-mode" class="button soft" type="button">Probar sin cuenta (modo de prueba)</button>
+    <p class="hint login-hint">Los datos de prueba quedan solo en este dispositivo, aparte de los de tu cuenta.</p>
   </section>
 
   <div id="loading-view" class="loading"><img src="icon.svg" class="login-icon" alt=""></div>
@@ -298,6 +300,8 @@
         <p id="account-email" class="hint"></p>
         <div class="button-row">
           <button id="sign-out" class="button" type="button">Cerrar sesión</button>
+          <button id="enter-test-mode" class="button" type="button" hidden>Usar modo de prueba</button>
+          <button id="leave-test-mode" class="button primary" type="button" hidden>Salir del modo de prueba</button>
         </div>
       </section>
       <section class="card">

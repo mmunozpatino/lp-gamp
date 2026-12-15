@@ -16,6 +16,11 @@ stock", verde = bien / en el carrito. En Ajustes: Claro / Oscuro / Como el celul
 - `ui/db.js`: dónde se guarda. Con `ui/firebase-config.js` completo: Firestore con login de Google y caché sin
   conexión. Con la configuración en `null`: **modo de prueba**, todo en localStorage, con un usuario de prueba
   (`prueba@lp-gamp.test`) que ve, como en Firestore, solo sus alacenas y las invitaciones a su mail.
+- **Modo de prueba a propósito** (con Firebase configurado): "Probar sin cuenta (modo de prueba)" en el login y "Usar
+  modo de prueba" / "Salir del modo de prueba" en Ajustes. Se recuerda por dispositivo (`lp-gamp:modo-prueba`) y se
+  recarga la página. No carga Firebase ni toca Firestore; la sesión de Google queda abierta y al salir vuelve a la
+  cuenta. Sus datos van aparte (`lp-gamp:datos-prueba`, no `lp-gamp:datos-v2`), así nunca entran en la oferta de pasar
+  los datos sin cuenta (los de antes del login) a la cuenta. `storageMode` en `ui/pantry.js` decide.
 - **Cada alacena se comparte por separado** (decisión de la usuaria, 2026-12-11): una persona tiene N alacenas y
   cada alacena tiene N personas.
   - `pantries/<id>`: `name`, `owner` (quien la creó), `members` (uids que la ven y la editan), `people` (nombre y mail

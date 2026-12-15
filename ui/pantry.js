@@ -495,3 +495,24 @@ export function demoImport(saved, me, now = Date.now()) {
     ],
   };
 }
+
+// ---------- Modo de prueba ----------
+
+/** En este dispositivo se eligió el modo de prueba aunque haya cuenta ('si' mientras dura). */
+export const TEST_MODE_KEY = 'lp-gamp:modo-prueba';
+/** Datos sin cuenta: sin configuración de Firebase (y en las versiones anteriores al login). Se ofrecen pasar a la cuenta. */
+export const NO_ACCOUNT_DATA_KEY = 'lp-gamp:datos-v2';
+/** Datos del modo de prueba elegido a propósito: aparte, nunca se ofrecen pasar a la cuenta. */
+export const TEST_DATA_KEY = 'lp-gamp:datos-prueba';
+
+/**
+ * Dónde se guarda según haya configuración de Firebase y se haya elegido el modo de prueba:
+ * { demo: sin cuenta (en este dispositivo), key: clave de localStorage o null (Firestore), canLeave: se puede volver
+ * a la cuenta }. Lo que se carga en el modo de prueba elegido va aparte de los datos sin cuenta, así nunca termina
+ * en la cuenta por la oferta de pasarlos.
+ */
+export function storageMode(configured, chosen) {
+  if (!configured) return { demo: true, key: NO_ACCOUNT_DATA_KEY, canLeave: false };
+  if (chosen) return { demo: true, key: TEST_DATA_KEY, canLeave: true };
+  return { demo: false, key: null, canLeave: false };
+}
