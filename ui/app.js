@@ -358,7 +358,7 @@ function render() {
 $('#search').addEventListener('input', (event) => { query = event.target.value; render(); });
 $('#pantry-button').addEventListener('click', () => { renderPantries(); openDialog($('#pantries-dialog')); });
 $('#people-button').addEventListener('click', () => openPantry(pantryId));
-$('#open-settings').addEventListener('click', () => { renderTheme(); openDialog($('#settings-dialog')); });
+$('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); openDialog($('#settings-dialog')); });
 $('#open-use').addEventListener('click', () => openQuick('use'));
 $('#open-buy').addEventListener('click', () => openQuick('buy'));
 $('#add-product').addEventListener('click', () => newProduct({ pantry: pantryId, name: query.trim(), units: 1 }));
@@ -1462,6 +1462,38 @@ $('#sign-out').addEventListener('click', async () => {
   if (!ok) return;
   $('#settings-dialog').close();
   await db.signOutUser();
+});
+
+// ---------- Conectar un asistente de IA ----------
+
+/**
+ * La dirección del conector de LP Gamp para asistentes de IA (el servidor MCP de mcp/, en Cloudflare). Sirve para
+ * cualquier asistente que acepte servidores MCP remotos. En null, la tarjeta de Ajustes no se muestra.
+ */
+const AGENT_CONNECTOR_URL = 'https://lp-gamp-mcp.ladypurple.workers.dev/mcp';
+
+function setupAgentCard() {
+  $('#agent-card').hidden = !AGENT_CONNECTOR_URL;
+  if (!AGENT_CONNECTOR_URL) return;
+  $('#agent-url').textContent = AGENT_CONNECTOR_URL;
+  $('#agent-demo').hidden = !db.demoMode && !db.testModeChosen;
+  $('#agent-share').hidden = !navigator.share;
+}
+
+$('#agent-copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(AGENT_CONNECTOR_URL);
+    showToast('Dirección copiada: pegala en tu asistente.');
+  } catch {
+    showToast('No se pudo copiar: mantené apretada la dirección para copiarla.');
+  }
+});
+
+$('#agent-share').addEventListener('click', async () => {
+  const text = `Conector de LP Gamp para tu asistente de IA (servidor MCP): ${AGENT_CONNECTOR_URL}`;
+  try {
+    await navigator.share({ title: 'LP Gamp', text });
+  } catch { /* no quiso compartir */ }
 });
 
 // ---------- Versiones y actualizaciones ----------
