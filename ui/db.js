@@ -13,7 +13,7 @@
 // operaciones de abajo.
 
 import { firebaseConfig } from './firebase-config.js';
-import { DEFAULT_MIN, changeUnits, cleanBarcode, cleanEmail, cleanName } from './pantry.js';
+import { DEFAULT_MIN, changeUnits, cleanBarcode, cleanEmail, cleanName, demoImport, hasDemoData } from './pantry.js';
 
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[-.]/g, '').slice(0, 20);
 
@@ -260,6 +260,53 @@ export async function signIn() {
   } else {
     await lib.signInWithPopup(auth, new lib.GoogleAuthProvider());
   }
+}
+
+// ---------- Datos del modo de prueba ----------
+
+// En este dispositivo ya se pasaron (o se dijo que no): no se vuelve a preguntar.
+const DEMO_DONE_KEY = 'lp-gamp:datos-de-prueba';
+
+function savedDemoData() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** Si hay que ofrecer pasar a la cuenta los datos del modo de prueba de este dispositivo. */
+export function hasDemoDataToImport() {
+  return !demoMode && Boolean(me) && !localStorage.getItem(DEMO_DONE_KEY) && hasDemoData(savedDemoData());
+}
+
+/** No pasarlos: no se vuelve a preguntar en este dispositivo. Los datos quedan guardados igual. */
+export function skipDemoData() {
+  localStorage.setItem(DEMO_DONE_KEY, 'no');
+}
+
+/**
+ * Pasa a la cuenta los datos del modo de prueba y espera a que Firestore los guarde: primero las alacenas (las
+ * reglas de los productos miran la alacena ya guardada), después productos y listas. Si falla, no marca nada: se
+ * puede volver a intentar sin duplicar (se escriben con los mismos ids). Los datos locales no se borran.
+ */
+export async function importDemoData() {
+  const { pantries, children } = demoImport(savedDemoData(), me);
+  const commit = async (ops) => {
+    for (let start = 0; start < ops.length; start += 400) {
+      const batch = lib.writeBatch(db);
+      for (const { pantry, item, list, doc } of ops.slice(start, start + 400)) {
+        const ref = item ? lib.doc(db, 'pantries', pantry, 'items', item)
+          : list ? lib.doc(db, 'pantries', pantry, 'lists', list) : lib.doc(db, 'pantries', pantry);
+        batch.set(ref, doc);
+      }
+      await batch.commit();
+    }
+  };
+  await commit(pantries);
+  await commit(children);
+  localStorage.setItem(DEMO_DONE_KEY, 'si');
+  return { pantries: pantries.length, items: children.filter((op) => op.item).length };
 }
 
 export async function signOutUser() {

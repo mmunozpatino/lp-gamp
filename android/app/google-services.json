@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "386833187629",
+    "project_id": "lp-gamp",
+    "storage_bucket": "lp-gamp.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:386833187629:android:2bff7a5aeb2b1d765c09a4",
+        "android_client_info": {
+          "package_name": "ar.lp.gamp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "386833187629-3d2vnin0u2dllacvr923hn04ipevmg1o.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "ar.lp.gamp",
+            "certificate_hash": "c7116f4257dd8b491beaa72ad73b0ab5f588dc5b"
+          }
+        },
+        {
+          "client_id": "386833187629-6u0881jclpankil5dk4b5ofqoami8a14.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "ar.lp.gamp",
+            "certificate_hash": "ddda4e826289389e3700acd67deb27cdc4a23b2b"
+          }
+        },
+        {
+          "client_id": "386833187629-emrsi8hl5bc2947k924bgtbunnb6au9i.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcWHhjNKydm1OIObcYeFfPkB6eluiNAmw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "386833187629-emrsi8hl5bc2947k924bgtbunnb6au9i.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -422,3 +422,76 @@ export function lastPrice(data, pantryId, name, before) {
   }
   return null;
 }
+
+// ---------- Pasar los datos del modo de prueba a la cuenta ----------
+
+const DEMO_UID = 'demo';
+const defined = (doc) => Object.fromEntries(Object.entries(doc).filter(([, value]) => value !== undefined));
+
+/** Si lo guardado en modo de prueba tiene alguna alacena del usuario de prueba para pasar a una cuenta. */
+export function hasDemoData(saved) {
+  return (saved?.pantries ?? []).some((p) => (p.members ?? []).includes(DEMO_UID));
+}
+
+/**
+ * Lo que hay que escribir para pasar a la cuenta `me` ({ uid, name, email }) lo guardado en modo de prueba:
+ * { pantries, children }, dos listas de escrituras (primero las alacenas, después sus productos y listas). Pasan
+ * las alacenas del usuario de prueba, con su dueña y única persona `me`; las invitaciones no. Se conservan los ids:
+ * volver a pasarlo pisa lo mismo y no crea nada dos veces, y las listas siguen apuntando a sus productos.
+ */
+export function demoImport(saved, me, now = Date.now()) {
+  const pantries = (saved?.pantries ?? []).filter((p) => (p.members ?? []).includes(DEMO_UID));
+  const ids = new Set(pantries.map((p) => p.id));
+  return {
+    pantries: pantries.map((p) => ({
+      type: 'set',
+      pantry: p.id,
+      doc: {
+        name: cleanName(p.name) || 'Alacena',
+        owner: me.uid,
+        members: [me.uid],
+        people: { [me.uid]: { name: me.name, email: me.email } },
+        invites: [],
+        createdAt: p.createdAt ?? now,
+      },
+    })),
+    children: [
+      ...(saved?.items ?? []).filter((i) => ids.has(i.pantry)).map((i) => ({
+        type: 'set',
+        pantry: i.pantry,
+        item: i.id,
+        doc: defined({
+          pantry: i.pantry,
+          name: cleanName(i.name) || 'Producto',
+          category: i.category ?? '',
+          barcodes: i.barcodes ?? [],
+          units: Number(i.units) || 0,
+          min: Number(i.min) || DEFAULT_MIN,
+          uses: Number(i.uses) || 0,
+          createdAt: i.createdAt ?? now,
+        }),
+      })),
+      ...(saved?.lists ?? []).filter((l) => ids.has(l.pantry)).map((l) => ({
+        type: 'set',
+        pantry: l.pantry,
+        list: l.id,
+        doc: defined({
+          pantry: l.pantry,
+          createdAt: l.createdAt ?? now,
+          createdBy: me.uid,
+          status: l.status ?? 'open',
+          finishedAt: l.finishedAt,
+          added: l.added,
+          items: Object.fromEntries(Object.entries(l.items ?? {}).map(([id, line]) => [id, {
+            name: line.name ?? '',
+            product: line.product ?? null,
+            qty: line.qty ?? 1,
+            price: line.price ?? null,
+            done: Boolean(line.done),
+            order: line.order ?? 0,
+          }])),
+        }),
+      })),
+    ],
+  };
+}

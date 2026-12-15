@@ -3,4 +3,11 @@
 // y escribe solo lo suyo).
 //
 // En null, la app anda en modo de prueba: los datos quedan solo en este dispositivo y no pide login.
-export const firebaseConfig = null;
+export const firebaseConfig = {
+  apiKey: 'AIzaSyDzNAn8mYL6NFUqbKNjJ1Tw9Z9NYjmRCKA',
+  authDomain: 'lp-gamp.firebaseapp.com',
+  projectId: 'lp-gamp',
+  storageBucket: 'lp-gamp.firebasestorage.app',
+  messagingSenderId: '386833187629',
+  appId: '1:386833187629:web:230b4a98a55d34255c09a4',
+};

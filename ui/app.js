@@ -154,13 +154,15 @@ function askText(title, value = '', { type = 'text', placeholder = '', hint = ''
   });
 }
 
-/** Confirmar algo que no se puede deshacer. */
-function confirmAction(title, text, okLabel) {
+/** Confirmar algo que no se puede deshacer (o, con danger: false, una pregunta de sí o no). */
+function confirmAction(title, text, okLabel, { cancelLabel = 'Cancelar', danger = true } = {}) {
   return new Promise((resolve) => {
     const dialog = $('#confirm-dialog');
     $('#confirm-title').textContent = title;
     $('#confirm-text').textContent = text;
     $('#confirm-ok').textContent = okLabel;
+    $('#confirm-ok').classList.toggle('danger', danger);
+    $('#confirm-cancel').textContent = cancelLabel;
     let ok = false;
     $('#confirm-ok').onclick = () => { ok = true; dialog.close(); };
     dialog.addEventListener('close', () => resolve(ok), { once: true });
@@ -1567,7 +1569,32 @@ db.subscribe((next) => {
 
 let appStarted = false;
 
-db.start((signedIn) => {
+/**
+ * Al entrar con Google en un dispositivo que se usó en modo de prueba: ofrece pasar esos datos a la cuenta. Una sola
+ * vez por dispositivo; si falla, vuelve a preguntar la próxima vez.
+ */
+async function offerDemoData() {
+  if (!db.hasDemoDataToImport()) return;
+  const ok = await confirmAction('Datos de prueba',
+    'Tenés datos de prueba en este dispositivo (alacenas, productos y listas). ¿Pasarlos a tu cuenta?',
+    'Pasarlos', { cancelLabel: 'No, gracias', danger: false });
+  if (!ok) {
+    db.skipDemoData();
+    return;
+  }
+  showView('loading');
+  try {
+    const { pantries, items } = await db.importDemoData();
+    showToast(`Listo: ${pantries} ${pantries === 1 ? 'alacena' : 'alacenas'} y ${items} ${items === 1 ? 'producto' : 'productos'} en tu cuenta.`);
+  } catch (error) {
+    console.error('Datos de prueba', error);
+    showToast(`No se pudieron pasar los datos de prueba: ${error.message ?? error}. Se vuelve a ofrecer la próxima vez.`);
+  }
+}
+
+db.start(async (signedIn) => {
+  // Antes de mostrar la alacena: si no, sin alacenas se crearía "Casa" vacía antes de pasar las de prueba.
+  if (signedIn && !signedIn.demo) await offerDemoData();
   user = signedIn;
   data = db.current();
   if (!user) {
