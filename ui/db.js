@@ -151,16 +151,41 @@ function firestoreBackend(db, user) {
   const ready = new Promise((resolve) => { resolveReady = resolve; });
   const firstItems = new Map(); // alacena -> promesa de su primera lectura
 
+  // Una alacena recién creada (o pasada desde el dispositivo) se ve antes de que llegue al servidor; escuchar sus
+  // productos en ese momento lo rechazan las reglas (todavía no figura como miembro) y Firestore no reintenta solo.
+  // Entonces, si falla, se vuelve a escuchar al rato mientras la alacena siga en la lista.
+  let stopped = false;
+  const retries = new Map(); // alacena -> intentos
+  const retry = (pantryId, error) => {
+    console.warn('Firestore: se vuelve a intentar', pantryId, error?.code ?? error);
+    itemListeners.get(pantryId)?.();
+    itemListeners.delete(pantryId);
+    const tries = (retries.get(pantryId) ?? 0) + 1;
+    retries.set(pantryId, tries);
+    setTimeout(() => {
+      if (!stopped && !itemListeners.has(pantryId) && data.pantries.some((p) => p.id === pantryId)) watchItems(pantryId);
+    }, Math.min(30000, 1000 * 2 ** (tries - 1)));
+  };
+
   const watchItems = (pantryId) => {
     let resolveFirst;
-    firstItems.set(pantryId, new Promise((resolve) => { resolveFirst = resolve; }));
+    let failed = false;
+    const fail = (error) => {
+      resolveFirst();
+      if (failed) return;
+      failed = true;
+      retry(pantryId, error);
+    };
+    if (!firstItems.has(pantryId)) firstItems.set(pantryId, new Promise((resolve) => { resolveFirst = resolve; }));
+    else resolveFirst = () => {};
     const stopLists = lib.onSnapshot(lib.collection(db, 'pantries', pantryId, 'lists'), (snapshot) => {
       listsByPantry.set(pantryId, snapshot.docs.map((d) => ({ ...d.data(), id: d.id, pantry: pantryId })));
       update();
-    }, (error) => console.error('Firestore', error));
+    }, fail);
     const stopItems = lib.onSnapshot(lib.collection(db, 'pantries', pantryId, 'items'), (snapshot) => {
       const items = snapshot.docs.map((d) => ({ ...d.data(), id: d.id, pantry: pantryId }));
       itemsByPantry.set(pantryId, items);
+      if (!snapshot.metadata.fromCache) retries.delete(pantryId);
       resolveFirst();
       update();
       // Dos personas usaron lo último a la vez: no queda en negativo.
@@ -169,7 +194,7 @@ function firestoreBackend(db, user) {
           backend?.write([{ type: 'update', pantry: pantryId, item: item.id, doc: { units: 0 } }]);
         }
       }
-    }, () => resolveFirst());
+    }, fail);
     itemListeners.set(pantryId, () => { stopItems(); stopLists(); });
   };
 
@@ -217,6 +242,7 @@ function firestoreBackend(db, user) {
       batch.commit().catch((error) => console.error('Firestore', error));
     },
     stop() {
+      stopped = true;
       stopPantries();
       stopInvites();
       for (const id of [...itemListeners.keys()]) stopPantry(id);
