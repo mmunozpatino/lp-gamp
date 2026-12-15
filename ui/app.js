@@ -3,7 +3,7 @@ import {
   CATEGORIES, DEFAULT_MIN, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame,
   formatDay, formatMoney, formatTime, groupByCategory, isShared, itemsOf, lastPrice, lineCost, listLines, listSuggestions,
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
-  statusOf, summaryOf, typeOf,
+  statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions,
 } from './pantry.js';
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, openUrl } from './updates.js';
 
@@ -942,6 +942,7 @@ function renderPantries() {
         el('span', {}, `${summary.total} ${summary.total === 1 ? 'producto' : 'productos'} · `,
           toBuy ? el('span', { class: 'low' }, `${toBuy} para comprar`) : el('span', { class: 'ok' }, 'todo bien')),
         shared ? el('span', { class: 'shared' }, icon('people'), shared) : null),
+      el('button', { type: 'button', class: 'icon-button pantry-edit', 'aria-label': `Editar ${pantry.name}: nombre o borrar`, title: 'Cambiar el nombre o borrar', onclick: () => openPantryEdit(pantry.id) }, icon('edit')),
       el('button', { type: 'button', class: 'icon-button', 'aria-label': `Personas y ajustes de ${pantry.name}`, onclick: () => openPantry(pantry.id) }, icon('people')));
   }));
 }
@@ -1020,24 +1021,64 @@ $('#pantry-invite').addEventListener('click', async () => {
   } catch { /* no quiso compartir: la invitación igual quedó */ }
 });
 
-$('#pantry-leave').addEventListener('click', async () => {
-  const pantry = pantryById(shownPantry);
-  const ok = await confirmAction(`¿Salir de ${pantry.name}?`, `Dejás de verla. ${ownerName(pantry)} puede volver a invitarte.`, 'Salir');
-  if (!ok) return;
-  $('#pantry-dialog').close();
-  await db.leavePantry(pantry.id);
-});
+$('#pantry-leave').addEventListener('click', () => leavePantry(pantryById(shownPantry)));
+$('#pantry-delete').addEventListener('click', () => deletePantry(pantryById(shownPantry)));
 
-$('#pantry-delete').addEventListener('click', async () => {
-  const pantry = pantryById(shownPantry);
-  const total = itemsOf(data, pantry.id).length;
-  const others = (pantry.members?.length ?? 1) - 1;
-  const ok = await confirmAction(`¿Borrar ${pantry.name}?`,
-    `Se borran sus ${total} ${total === 1 ? 'producto' : 'productos'}${others ? ` y deja de verla quien la comparte con vos` : ''}. No se puede deshacer.`, 'Borrar');
-  if (!ok) return;
-  $('#pantry-dialog').close();
+/** Salir de una alacena de otra persona (con confirmación). Devuelve si salió. */
+async function leavePantry(pantry) {
+  const ok = await confirmAction(`¿Salir de ${pantry.name}?`, `Dejás de verla. ${ownerName(pantry)} puede volver a invitarte.`, 'Salir');
+  if (!ok) return false;
+  closePantryDialogs();
+  await db.leavePantry(pantry.id);
+  showToast(`Saliste de ${pantry.name}.`);
+  return true;
+}
+
+/** Borrar una alacena con todo lo que tiene (solo quien la creó; con confirmación). Devuelve si la borró. */
+async function deletePantry(pantry) {
+  const ok = await confirmAction(`¿Borrar ${pantry.name}?`, deletePantryWarning(data, pantry.id, user.uid), 'Borrar para siempre');
+  if (!ok) return false;
+  closePantryDialogs();
+  // Si era la única, se empieza con una nueva (como la primera vez).
+  if (pantries().length === 1) creatingFirstPantry = false;
   await db.deletePantry(pantry.id);
+  showToast(`${pantry.name}: borrada.`);
+  return true;
+}
+
+function closePantryDialogs() {
+  ['#pantry-edit-dialog', '#pantry-dialog'].forEach((id) => { if ($(id).open) $(id).close(); });
+}
+
+// ---------- Editar una alacena: nombre, y borrarla o salir ----------
+
+ICONS.edit = 'M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4';
+let editingPantry = null;
+
+function openPantryEdit(id) {
+  const pantry = pantryById(id);
+  if (!pantry) return;
+  editingPantry = id;
+  const can = pantryActions(pantry, user.uid);
+  $('#pantry-edit-name').value = pantry.name;
+  $('#pantry-edit-delete').hidden = !can.delete;
+  $('#pantry-edit-leave').hidden = !can.leave;
+  $('#pantry-edit-danger-hint').textContent = can.delete
+    ? 'Borrarla saca todos sus productos y sus listas del super, también para quienes la comparten con vos.'
+    : `La creó ${ownerName(pantry)} y solo quien la creó puede borrarla. Vos podés salir y dejar de verla.`;
+  openDialog($('#pantry-edit-dialog'));
+}
+
+$('#pantry-edit-form').addEventListener('submit', () => {
+  const pantry = pantryById(editingPantry);
+  const name = cleanName($('#pantry-edit-name').value);
+  if (pantry && name && name !== pantry.name) {
+    db.renamePantry(pantry.id, name);
+    showToast(`Ahora se llama ${name}.`);
+  }
 });
+$('#pantry-edit-delete').addEventListener('click', () => deletePantry(pantryById(editingPantry)));
+$('#pantry-edit-leave').addEventListener('click', () => leavePantry(pantryById(editingPantry)));
 
 // ---------- Invitaciones recibidas ----------
 
