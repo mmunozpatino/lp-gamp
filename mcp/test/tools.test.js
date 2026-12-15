@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TOOLS, ToolError, runTool } from '../src/tools.js';
+import { fakeStore, sampleDocs } from './fake-store.js';
+
+const run = (store, name, args, lookup) => runTool(name, args, store, { lookup: lookup ?? (async () => null) });
+const item = (store, path) => store.db[`pantries/${path}`];
+const itemsNamed = (store, pantry, name) => Object.entries(store.db)
+  .filter(([key, value]) => key.startsWith(`pantries/${pantry}/items/`) && value.name === name);
+
+test('las herramientas tienen nombre, descripción y esquema', () => {
+  for (const tool of TOOLS) {
+    assert.match(tool.name, /^[a-z_]+$/);
+    assert.ok(tool.description.length > 20);
+    assert.equal(tool.inputSchema.type, 'object');
+  }
+});
+
+test('listar_alacenas: solo las de la persona, con resumen y personas', async () => {
+  const text = await run(fakeStore('yo', sampleDocs()), 'listar_alacenas');
+  assert.match(text, /Casa \(id casa\)/);
+  assert.match(text, /3 productos · 1 quedan poco · 1 sin stock/);
+  assert.match(text, /Personas: Yo, Ella/);
+  assert.match(text, /Oficina/);
+  assert.doesNotMatch(text, /Ajena/);
+});
+
+test('ver_stock: con varias alacenas pide cuál; filtra lo que queda poco', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  await assert.rejects(run(store, 'ver_stock', {}), (e) => e instanceof ToolError && /"Casa", "Oficina"/.test(e.message));
+  const low = await run(store, 'ver_stock', { alacena: 'casa', filtro: 'queda_poco' });
+  assert.match(low, /Yerba: 1 unidad \(queda poco\)/);
+  assert.match(low, /Arroz: 0 unidades \(sin stock\)/);
+  assert.doesNotMatch(low, /Leche/);
+  const out = await run(store, 'ver_stock', { alacena: 'Casa', filtro: 'sin_stock' });
+  assert.match(out, /Arroz/);
+  assert.doesNotMatch(out, /Yerba/);
+  await assert.rejects(run(store, 'ver_stock', { alacena: 'Ajena' }), /No hay una alacena "Ajena"/);
+});
+
+test('ver_stock: con una sola alacena no hace falta nombrarla', async () => {
+  const docs = sampleDocs();
+  delete docs['pantries/oficina'];
+  const text = await run(fakeStore('yo', docs), 'ver_stock', {});
+  assert.match(text, /^Casa:/);
+});
+
+test('buscar_producto: la marca no importa y busca en todas', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  assert.match(await run(store, 'buscar_producto', { texto: 'leche La Serenísima' }), /Leche: 3 unidades · avisa con 1 — en Casa/);
+  assert.match(await run(store, 'buscar_producto', { texto: 'cafe' }), /Café: 2 unidades — en Oficina/);
+  assert.match(await run(store, 'buscar_producto', { texto: 'fideos' }), /No encontré/);
+});
+
+test('sumar_compra: suma con increment al producto del mismo tipo', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  const text = await run(store, 'sumar_compra', { alacena: 'Casa', producto: 'Leche Serenísima 1 L', cantidad: 2 });
+  assert.match(text, /Leche en Casa: \+2, ahora hay 5 unidades/);
+  assert.equal(item(store, 'casa/items/leche').units, 5);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: 2 } }]);
+});
+
+test('sumar_compra: si no existe lo da de alta sin la marca y con su categoría', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  const text = await run(store, 'sumar_compra', { alacena: 'Casa', producto: 'fideos Matarazzo tirabuzón', cantidad: 3 });
+  assert.match(text, /Fideos no estaba en Casa: lo di de alta en Almacén con 3 unidades/);
+  const [[path, doc]] = itemsNamed(store, 'casa', 'Fideos');
+  assert.match(path, /^pantries\/casa\/items\/\w{20}$/);
+  assert.equal(doc.units, 3);
+  assert.equal(doc.min, 0);
+  assert.equal(doc.uses, 0);
+  assert.equal(doc.category, 'Almacén');
+  assert.equal(doc.pantry, 'casa');
+  // Algo sin tipo conocido queda con el nombre que dio.
+  await run(store, 'sumar_compra', { alacena: 'Casa', producto: 'alfajores' });
+  assert.equal(itemsNamed(store, 'casa', 'Alfajores').length, 1);
+});
+
+test('sumar_compra con código: conocido suma; de otra alacena copia nombre; desconocido pregunta a Open Food Facts', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  assert.match(await run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '7790742000017' }), /Leche en Casa: \+1/);
+  // El café se conoce en Oficina: en Casa se da de alta como Café, con su código.
+  assert.match(await run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '7790150000011' }), /Café no estaba en Casa/);
+  const [[, cafe]] = itemsNamed(store, 'casa', 'Café');
+  assert.deepEqual(cafe.barcodes, ['7790150000011']);
+  // Desconocido: Open Food Facts dice que es yerba de una marca → suma a Yerba y le guarda el código.
+  const lookup = async () => 'Yerba Mate Playadito 1 kg';
+  assert.match(await run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '7791234567890' }, lookup), /Yerba en Casa: \+1, ahora hay 2/);
+  assert.deepEqual(item(store, 'casa/items/yerba').barcodes, ['7791234567890']);
+  // Desconocido y sin nombre: pide el nombre.
+  await assert.rejects(run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '1111111111' }), /Decime qué producto es/);
+  await assert.rejects(run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '¡no!' }), /no parece un código/);
+});
+
+test('descontar_uso: resta y suma usos; nunca baja de 0', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche entera' }), /Leche en Casa: −1, quedan 2 unidades/);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: -1, uses: 1 } }]);
+  assert.equal(item(store, 'casa/items/leche').uses, 6);
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche', cantidad: 5 }), /−2 \(había 2 unidades, descontaste esas\), se terminó/);
+  assert.equal(item(store, 'casa/items/leche').units, 0);
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'arroz' }), /Arroz ya está en 0/);
+  await assert.rejects(run(store, 'descontar_uso', { alacena: 'Casa', producto: 'fideos' }), /No encontré "fideos" en Casa/);
+  await assert.rejects(run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche', cantidad: 0 }), /entre 1 y 999/);
+});
+
+test('descontar_uso: si otra persona usó lo último a la vez y queda negativo, vuelve a 0', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  const commit = store.commit;
+  let first = true;
+  store.commit = async (writes) => {
+    // Justo antes, otra persona usó las 3 leches.
+    if (first && writes[0].increments?.units < 0) store.db['pantries/casa/items/leche'].units = 0;
+    first = false;
+    return commit(writes);
+  };
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche' }), /se terminó/);
+  assert.equal(item(store, 'casa/items/leche').units, 0);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', update: { units: 0 } }]);
+});
+
+test('lista del super: empieza una, agrega, suma cantidad y muestra lo que falta', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  const before = await run(store, 'ver_lista_del_super', { alacena: 'Casa' });
+  assert.match(before, /no tiene una lista del super en curso/);
+  assert.match(before, /- Arroz: sin stock \(comprar 1\)/);
+  assert.match(before, /- Yerba: quedan 1 \(comprar 1\)/);
+
+  assert.match(await run(store, 'agregar_a_la_lista', { alacena: 'Casa', producto: 'yerba playadito', cantidad: 2 }), /Empecé una lista del super en Casa con Yerba × 2/);
+  const [[listPath, list]] = Object.entries(store.db).filter(([key]) => key.startsWith('pantries/casa/lists/'));
+  assert.equal(list.status, 'open');
+  assert.equal(list.createdBy, 'yo');
+  const [line] = Object.values(list.items);
+  assert.deepEqual({ ...line }, { name: 'Yerba', product: 'yerba', qty: 2, price: null, done: false, order: 0 });
+
+  assert.match(await run(store, 'agregar_a_la_lista', { alacena: 'Casa', producto: 'Yerba' }), /ya estaba en la lista de Casa: ahora 3/);
+  assert.match(await run(store, 'agregar_a_la_lista', { alacena: 'Casa', producto: 'galletitas de agua' }), /Agregué Galletitas de agua × 1/);
+  assert.equal(Object.keys(store.db[listPath].items).length, 2);
+
+  const after = await run(store, 'ver_lista_del_super', { alacena: 'Casa' });
+  assert.match(after, /en curso: 2 renglones, 0 en el carrito/);
+  assert.match(after, /- \[ \] Yerba × 3/);
+  assert.match(after, /- Arroz: sin stock/);
+  assert.doesNotMatch(after, /- Yerba: quedan/);
+});
+
+test('dos alacenas con el mismo nombre: pregunta cuál, y por id la encuentra', async () => {
+  const docs = sampleDocs();
+  docs['pantries/casa2'] = { name: 'Casa', owner: 'yo', members: ['yo'], people: {}, invites: [], createdAt: 5 };
+  const store = fakeStore('yo', docs);
+  await assert.rejects(run(store, 'ver_stock', { alacena: 'Casa' }), /más de una alacena que coincide con "Casa": "Casa" \(id casa, 3 productos\), "Casa" \(id casa2, 0 productos\)/);
+  assert.match(await run(store, 'ver_stock', { alacena: 'casa2' }), /^Casa: 0 productos/);
+});

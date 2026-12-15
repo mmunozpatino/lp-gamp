@@ -1,0 +1,9 @@
+# LP Gamp para asistentes de IA (servidor MCP), en Cloudflare Workers. Publicar: npm run publicar (con `npx wrangler login` hecho).
+# La clave SECRET va aparte: npx wrangler secret put SECRET (nunca en el repo).
+name = "lp-gamp-mcp"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[observability]
+enabled = true

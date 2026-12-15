@@ -77,6 +77,41 @@ Tres pestañas abajo: Alacena, Lista y Listas.
 - `npm run apk`: APK en `dist\LP Gamp.apk`. **Gradle solo corre desde una pestaña del panel Terminal.**
 - "Atrás" de Android: cada diálogo agrega un paso al historial y `MainActivity` hace `goBack()` si se puede.
 
+## LP Gamp para asistentes de IA (servidor MCP, `mcp/`)
+Un conector para que cualquier asistente de IA que acepte servidores MCP remotos (Claude, ChatGPT, Cursor…) vea las
+alacenas y sume o descuente productos. Está en internet (Cloudflare Workers, gratis) porque lo usan todas las personas
+de las alacenas, cada una con su cuenta de Google: entra por OAuth 2.1 (PKCE y registro dinámico de clientes) con el
+mismo login de Firebase que la app, y habla con Firestore con el token de esa persona, así que **las reglas de
+`firestore.rules` se aplican igual** (solo ve lo suyo). Acepta volver a cualquier asistente con https (o localhost);
+la página de login dice a qué sitio conecta.
+- En la app: Ajustes > "Conectar tu asistente de IA" (guía, Copiar dirección y Compartir). Se muestra cuando
+  `AGENT_CONNECTOR_URL` (en `ui/app.js`) tiene la dirección del servidor publicado, terminada en `/mcp`.
+- Herramientas: `listar_alacenas`, `ver_stock` (filtros queda poco / sin stock), `buscar_producto`, `sumar_compra`,
+  `descontar_uso`, `ver_lista_del_super`, `agregar_a_la_lista`. Usan `ui/pantry.js` (la marca no importa:
+  `findSame`/`typeOf`) y escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0.
+- No guarda nada: los tokens que recibe el asistente llevan cifrado (clave `SECRET`, solo en Cloudflare) el ID token y el
+  token de sesión de Firebase. Cambiar `SECRET` desconecta a todos (tienen que volver a conectar).
+- La configuración de Firebase sale de `ui/firebase-config.js`: sin ella, el servidor no anda.
+- Código: `src/server.js` (rutas y MCP por HTTP, sin estado), `src/oauth.js` (login), `src/firestore.js` (API REST),
+  `src/tools.js` (herramientas). `src/worker.js` es solo la entrada de Cloudflare.
+- Probar: `npm test` (también corre desde la raíz). Contra los emuladores de Firebase, con las reglas reales:
+  `npm run emulador` en una terminal (necesita Java: el de Android Studio, `C:\Program Files\Android\Android Studio\jbr\bin`
+  en el PATH; si Java falla con "Unable to establish loopback connection", `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=<una carpeta>`)
+  y `npm run prueba` en otra. `npm run dev` levanta el servidor en http://localhost:8787 con `mcp/.dev.vars` (no se
+  commitea: `SECRET=...` y, para el emulador, `FIRESTORE_EMULATOR=127.0.0.1:8080`, `FIREBASE_AUTH_EMULATOR=127.0.0.1:9099`).
+
+Publicarlo (una vez, y de nuevo cuando cambie `mcp/` o `ui/pantry.js`), desde `mcp/`:
+1. `npm install` y `npx wrangler login` (cuenta de Cloudflare, gratis).
+2. La clave, una sola vez: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))" | npx wrangler secret put SECRET`
+3. `npm run publicar`: da la dirección, `https://lp-gamp-mcp.<cuenta>.workers.dev`.
+4. Firebase > Authentication > Settings > Dominios autorizados: agregar `lp-gamp-mcp.<cuenta>.workers.dev`.
+5. Poner la dirección (con `/mcp`) en `AGENT_CONNECTOR_URL` de `ui/app.js`, para que aparezca en Ajustes.
+
+Conectarlo (cada persona, con su cuenta de Google de LP Gamp): en el asistente, agregar un conector o servidor MCP
+remoto con la dirección `https://lp-gamp-mcp.<cuenta>.workers.dev/mcp` y entrar con Google al conectar. Por ejemplo:
+- claude.ai: Configuración > Conectores > Agregar conector personalizado (queda también en Claude Desktop y el celular).
+- Claude Code: `claude mcp add --transport http lp-gamp https://lp-gamp-mcp.<cuenta>.workers.dev/mcp` y `/mcp`.
+
 ## Versiones y actualizaciones
 Igual que LP Exchange: cada push a `main` corre `.github/workflows/version.yml` (tests, APK firmado, release
 `v0.1.<corrida>` con `LP-Gamp.apk` y `version.json`, y la web en GitHub Pages). `scripts/build-info.mjs` escribe

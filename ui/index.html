@@ -312,6 +312,26 @@
           <button type="button" data-theme="auto" role="radio">Como el celular</button>
         </div>
       </section>
+      <section id="agent-card" class="card" hidden>
+        <p class="eyebrow">Asistente de IA</p>
+        <h3>Conectar tu asistente de IA</h3>
+        <p class="hint">Con el asistente que uses (el que acepte conectores MCP), podés pedirle «compré 2 leches» o «¿qué me falta en Casa?» y lo carga acá. Cada persona lo conecta con su cuenta de Google y ve solo sus alacenas.</p>
+        <ol class="steps">
+          <li>Copiá la dirección del conector de LP Gamp.</li>
+          <li>En tu asistente, buscá en su configuración <b>Conectores</b>, <b>Integraciones</b> o <b>Servidores MCP</b> y agregá uno nuevo con esa dirección (nombre: LP Gamp).</li>
+          <li>Al conectar, entrá con la misma cuenta de Google de LP Gamp.</li>
+        </ol>
+        <p id="agent-url" class="connector-url"></p>
+        <details class="tech">
+          <summary>Datos técnicos</summary>
+          <p class="hint">Servidor MCP remoto por HTTP (Streamable HTTP), con login OAuth 2.1 (PKCE y registro dinámico de clientes). Herramientas: ver alacenas y stock, buscar, sumar compras, descontar lo usado y la lista del super.</p>
+        </details>
+        <p id="agent-demo" class="hint" hidden>Ahora estás en modo de prueba: el asistente ve lo de tu cuenta de Google, no lo de este dispositivo.</p>
+        <div class="button-row">
+          <button id="agent-copy" class="button primary" type="button">Copiar dirección</button>
+          <button id="agent-share" class="button" type="button">Compartir</button>
+        </div>
+      </section>
       <section class="card">
         <p class="eyebrow">Versión</p>
         <p id="version-text" class="version-text"></p>

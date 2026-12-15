@@ -1,0 +1,20 @@
+{
+  "name": "lp-gamp-mcp",
+  "description": "LP Gamp para asistentes de IA: un servidor MCP en internet para ver y cambiar el stock de las alacenas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "emulador": "node -e \"require('fs').copyFileSync('../firestore.rules','.emulador.rules')\" && firebase emulators:start --only auth,firestore --project demo-lp-gamp",
+    "prueba": "node scripts/prueba-emulador.mjs",
+    "dev": "wrangler dev",
+    "publicar": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "firebase-tools": "^15.40.0",
+    "wrangler": "^4.173.1"
+  }
+}

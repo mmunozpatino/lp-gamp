@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "lp-gamp", "runtimeExecutable": "node", "runtimeArgs": ["scripts/dev-server.mjs"], "port": 5180 }
+    { "name": "lp-gamp", "runtimeExecutable": "node", "runtimeArgs": ["scripts/dev-server.mjs"], "port": 5180 },
+    { "name": "lp-gamp-mcp", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "mcp", "run", "dev", "--", "--port", "8787"], "port": 8787 }
   ]
 }
