@@ -1603,14 +1603,25 @@ async function offerDemoData() {
     db.skipDemoData();
     return;
   }
-  showView('loading');
-  try {
-    const { pantries, items } = await db.importDemoData();
-    showToast(`Listo: ${pantries} ${pantries === 1 ? 'alacena' : 'alacenas'} y ${items} ${items === 1 ? 'producto' : 'productos'} en tu cuenta.`);
-  } catch (error) {
-    console.error('Datos de prueba', error);
-    showToast(`No se pudieron pasar los datos de prueba: ${error.message ?? error}. Se vuelve a ofrecer la próxima vez.`);
-  }
+  // Se guarda en segundo plano: lo pasado ya se ve, y el aviso llega cuando el servidor lo guardó (sin conexión,
+  // cuando vuelva). Esperar acá dejaría la pantalla cargando mientras tanto.
+  const { pantries, items, done } = db.importDemoData();
+  const many = (n, one, other) => `${n} ${n === 1 ? one : other}`;
+  done.then(() => showToast(`Listo: ${many(pantries, 'alacena', 'alacenas')} y ${many(items, 'producto', 'productos')} en tu cuenta.`))
+    .catch((error) => {
+      console.error('Datos sin cuenta', error);
+      showToast(`No se pudieron pasar los datos: ${error.message ?? error}. Se vuelve a ofrecer la próxima vez.`);
+    });
+  // Que las alacenas pasadas ya estén al mostrar la pantalla: si no, sin alacenas se crearía "Casa" vacía.
+  await new Promise((resolve) => {
+    const timer = setTimeout(finish, 3000);
+    const stop = db.subscribe((next) => { if (next.pantries.length) finish(); });
+    function finish() {
+      clearTimeout(timer);
+      queueMicrotask(() => stop());
+      resolve();
+    }
+  });
 }
 
 db.start(async (signedIn) => {

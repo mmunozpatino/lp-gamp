@@ -3,9 +3,6 @@
   "appName": "LP Gamp",
   "webDir": "ui",
   "plugins": {
-    "CapacitorHttp": {
-      "enabled": true
-    },
     "SystemBars": {
       "style": "DEFAULT"
     },

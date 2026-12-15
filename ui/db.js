@@ -300,13 +300,16 @@ export function skipDemoData() {
 }
 
 /**
- * Pasa a la cuenta los datos del modo de prueba y espera a que Firestore los guarde: primero las alacenas (las
- * reglas de los productos miran la alacena ya guardada), después productos y listas. Si falla, no marca nada: se
- * puede volver a intentar sin duplicar (se escriben con los mismos ids). Los datos locales no se borran.
+ * Pasa a la cuenta los datos sin cuenta de este dispositivo. Devuelve enseguida { pantries, items, done }: lo escrito
+ * ya se ve (Firestore lo aplica en el caché al momento) y `done` termina cuando el servidor lo guardó. Primero las
+ * alacenas (las reglas de los productos miran la alacena ya guardada), después productos y listas. Sin conexión,
+ * `done` espera a que vuelva. Si falla, no marca nada: se vuelve a ofrecer y reintentar no duplica (mismos ids).
+ * Los datos locales no se borran.
  */
-export async function importDemoData() {
+export function importDemoData() {
   const { pantries, children } = demoImport(savedDemoData(), me);
-  const commit = async (ops) => {
+  const commit = (ops) => {
+    const commits = [];
     for (let start = 0; start < ops.length; start += 400) {
       const batch = lib.writeBatch(db);
       for (const { pantry, item, list, doc } of ops.slice(start, start + 400)) {
@@ -314,13 +317,14 @@ export async function importDemoData() {
           : list ? lib.doc(db, 'pantries', pantry, 'lists', list) : lib.doc(db, 'pantries', pantry);
         batch.set(ref, doc);
       }
-      await batch.commit();
+      commits.push(batch.commit());
     }
+    return Promise.all(commits);
   };
-  await commit(pantries);
-  await commit(children);
-  localStorage.setItem(DEMO_DONE_KEY, 'si');
-  return { pantries: pantries.length, items: children.filter((op) => op.item).length };
+  const done = commit(pantries)
+    .then(() => commit(children))
+    .then(() => localStorage.setItem(DEMO_DONE_KEY, 'si'));
+  return { pantries: pantries.length, items: children.filter((op) => op.item).length, done };
 }
 
 export async function signOutUser() {
