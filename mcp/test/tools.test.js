@@ -16,6 +16,25 @@ test('las herramientas tienen nombre, descripción y esquema', () => {
   }
 });
 
+test('esquemas que Gemini acepta y anotaciones completas', () => {
+  const NOT_FOR_GEMINI = ['default', 'additionalProperties', 'anyOf', 'oneOf', 'allOf', '$schema', '$ref', 'exclusiveMinimum', 'exclusiveMaximum'];
+  const walk = (schema, where) => {
+    for (const key of Object.keys(schema)) assert.ok(!NOT_FOR_GEMINI.includes(key), `${where}: ${key}`);
+    for (const [name, prop] of Object.entries(schema.properties ?? {})) {
+      assert.ok(prop.type, `${where}.${name} sin tipo`);
+      assert.ok(prop.description, `${where}.${name} sin descripción`);
+      walk(prop, `${where}.${name}`);
+    }
+  };
+  for (const tool of TOOLS) {
+    walk(tool.inputSchema, tool.name);
+    for (const hint of ['readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint']) {
+      assert.equal(typeof tool.annotations[hint], 'boolean', `${tool.name}: ${hint}`);
+    }
+    assert.match(tool.description, /Ejemplo/);
+  }
+});
+
 test('listar_alacenas: solo las de la persona, con resumen y personas', async () => {
   const text = await run(fakeStore('yo', sampleDocs()), 'listar_alacenas');
   assert.match(text, /Casa \(id casa\)/);

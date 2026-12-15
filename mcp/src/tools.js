@@ -15,92 +15,114 @@ const newId = () => crypto.randomUUID().replace(/-/g, '').slice(0, 20);
 /** Un error para mostrarle al asistente tal cual (no es una falla del servidor). */
 export class ToolError extends Error {}
 
+// Los esquemas son simples a propósito (tipos, enum, minimum/maximum, required): Gemini acepta solo una parte de JSON
+// Schema. Nada de `default`, `additionalProperties`, `anyOf` ni `$schema`; el valor por defecto va en la descripción.
+// Las anotaciones van completas: Gemini toma la que falta como la más peligrosa (que borra).
 const PANTRY_ARG = {
   type: 'string',
-  description: 'Nombre (o id) de la alacena, por ejemplo "Casa". Se puede omitir si la persona tiene una sola.',
+  description: 'Nombre (o id) de la alacena, por ejemplo "Casa" u "Oficina". Se puede omitir si la persona tiene una sola; si tiene varias y no dice cuál, preguntale o usá listar_alacenas.',
 };
-const QTY_ARG = { type: 'integer', minimum: 1, maximum: MAX_UNITS, default: 1, description: 'Cuántas unidades.' };
+const QTY_ARG = {
+  type: 'integer', minimum: 1, maximum: MAX_UNITS,
+  description: 'Cuántas unidades (paquetes, botellas, latas…), no gramos ni litros. Si no se dice, 1. Ejemplo: "compré 3 leches" → 3.',
+};
+const BARCODE_ARG = {
+  type: 'string',
+  description: 'El código de barras (EAN/UPC, solo números), si se tiene. Ejemplo: "7790742656018". Si no se conoce, va solo "producto".',
+};
+const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 
 export const TOOLS = [
   {
     name: 'listar_alacenas',
     title: 'Listar alacenas',
-    description: 'Las alacenas de LP Gamp de la persona: nombre, con quién se comparten y cuántos productos hay, cuántos quedan poco y cuántos están sin stock.',
+    description: 'Lista las alacenas de LP Gamp de la persona (por ejemplo "Casa" y "Oficina"): nombre, id, con quién se comparten y cuántos productos hay, cuántos quedan poco y cuántos están sin stock. Usala para saber qué alacenas hay antes de elegir una. Ejemplos: "¿qué alacenas tengo?", "¿con quién comparto la de la oficina?".',
     inputSchema: { type: 'object', properties: {} },
-    annotations: { readOnlyHint: true },
+    annotations: READ,
   },
   {
     name: 'ver_stock',
     title: 'Ver el stock',
-    description: 'Cuántas unidades hay de cada producto de una alacena, por categoría. Con filtro "queda_poco" (al mínimo o sin stock) o "sin_stock", y opcionalmente buscando por nombre.',
+    description: 'Muestra cuántas unidades hay de cada producto de una alacena, agrupado por categoría. Con filtro "queda_poco" trae lo que está en el mínimo o sin stock, y con "sin_stock" solo lo que se terminó. Ejemplos: "¿qué hay en la alacena?" → filtro "todo"; "¿qué se está por terminar?" → "queda_poco"; "¿qué no hay?" → "sin_stock"; "¿cuántos lácteos hay?" → buscar "lácteos".',
     inputSchema: {
       type: 'object',
       properties: {
         alacena: PANTRY_ARG,
-        filtro: { type: 'string', enum: ['todo', 'queda_poco', 'sin_stock'], default: 'todo' },
-        buscar: { type: 'string', description: 'Palabras del nombre, la categoría o un código de barras.' },
+        filtro: {
+          type: 'string', enum: ['todo', 'queda_poco', 'sin_stock'],
+          description: 'Qué productos mostrar: "todo" (si no se dice), "queda_poco" (en el mínimo o sin stock) o "sin_stock".',
+        },
+        buscar: { type: 'string', description: 'Opcional: palabras del nombre, la categoría o un código de barras. Ejemplo: "fideos".' },
       },
     },
-    annotations: { readOnlyHint: true },
+    annotations: READ,
   },
   {
     name: 'buscar_producto',
     title: 'Buscar un producto',
-    description: 'Busca un producto en todas las alacenas (o en una) y dice cuántas unidades hay. La marca no importa: "leche La Serenísima" encuentra Leche.',
+    description: 'Busca un producto en todas las alacenas (o en una) y dice cuántas unidades hay en cada una. La marca no importa: "leche La Serenísima" encuentra Leche. Ejemplos: "¿queda yerba?" → texto "yerba"; "¿cuánto arroz hay en Casa?" → texto "arroz", alacena "Casa".',
     inputSchema: {
       type: 'object',
-      properties: { texto: { type: 'string', description: 'Nombre, parte del nombre o código de barras.' }, alacena: PANTRY_ARG },
+      properties: {
+        texto: { type: 'string', description: 'Nombre, parte del nombre o código de barras. Ejemplo: "café".' },
+        alacena: { ...PANTRY_ARG, description: 'Opcional: nombre (o id) de la alacena donde buscar. Si no se da, busca en todas.' },
+      },
       required: ['texto'],
     },
-    annotations: { readOnlyHint: true },
+    annotations: READ,
   },
   {
     name: 'sumar_compra',
     title: 'Sumar lo que se compró',
-    description: 'Suma unidades a un producto de la alacena (se compró). Si no existe, lo da de alta como la app: sin marca ("Yerba Playadito 1 kg" queda como Yerba) y con su categoría. Hace falta el nombre o el código de barras.',
+    description: 'Suma unidades a un producto de la alacena porque se compró. Si no existe, lo da de alta como la app: sin marca ("Yerba Playadito 1 kg" queda como Yerba) y con su categoría. Hace falta "producto" o "codigo_de_barras". Llamala una vez por producto. Ejemplos: "compré 2 leches" → producto "leche", cantidad 2; "traje un paquete de fideos Matarazzo para la oficina" → producto "fideos Matarazzo", cantidad 1, alacena "Oficina".',
     inputSchema: {
       type: 'object',
       properties: {
-        producto: { type: 'string', description: 'Qué se compró, por ejemplo "leche" o "yerba Playadito".' },
-        codigo_de_barras: { type: 'string', description: 'El código de barras, si se tiene.' },
+        producto: { type: 'string', description: 'Qué se compró, con o sin marca. Ejemplo: "leche" o "yerba Playadito".' },
+        codigo_de_barras: BARCODE_ARG,
         cantidad: QTY_ARG,
         alacena: PANTRY_ARG,
       },
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    annotations: WRITE,
   },
   {
     name: 'descontar_uso',
     title: 'Descontar lo que se usó',
-    description: 'Resta unidades de un producto de la alacena (se usó o se terminó). Nunca queda en negativo. Hace falta el nombre o el código de barras.',
+    description: 'Resta unidades de un producto de la alacena porque se usó, se abrió o se terminó. Nunca queda en negativo. Hace falta "producto" o "codigo_de_barras". Llamala una vez por producto. Ejemplos: "usé una lata de tomate" → producto "tomate", cantidad 1; "se terminaron los 3 yogures" → producto "yogur", cantidad 3.',
     inputSchema: {
       type: 'object',
       properties: {
-        producto: { type: 'string', description: 'Qué se usó, por ejemplo "leche".' },
-        codigo_de_barras: { type: 'string' },
+        producto: { type: 'string', description: 'Qué se usó, con o sin marca. Ejemplo: "leche".' },
+        codigo_de_barras: BARCODE_ARG,
         cantidad: QTY_ARG,
         alacena: PANTRY_ARG,
       },
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    annotations: WRITE,
   },
   {
     name: 'ver_lista_del_super',
     title: 'Ver la lista del super',
-    description: 'La lista del super en curso de una alacena (qué hay que comprar, qué ya está en el carrito y cuánto se gastó), y lo que falta en la alacena y todavía no está en la lista.',
+    description: 'Muestra la lista del super en curso de una alacena (qué hay que comprar, qué ya está en el carrito y cuánto se gastó) y lo que falta en la alacena y todavía no está en la lista. Ejemplos: "¿qué tengo que comprar?", "¿qué me falta anotar en la lista?".',
     inputSchema: { type: 'object', properties: { alacena: PANTRY_ARG } },
-    annotations: { readOnlyHint: true },
+    annotations: READ,
   },
   {
     name: 'agregar_a_la_lista',
     title: 'Agregar a la lista del super',
-    description: 'Agrega un producto a la lista del super en curso de la alacena (si no hay una, la empieza). Si ya estaba en la lista, suma la cantidad.',
+    description: 'Agrega un producto a la lista del super en curso de la alacena (si no hay una, la empieza). Si ya estaba en la lista, suma la cantidad. No cambia el stock. Llamala una vez por producto. Ejemplos: "anotá 2 leches en la lista" → producto "leche", cantidad 2; "agregá café a la lista de la oficina" → producto "café", alacena "Oficina".',
     inputSchema: {
       type: 'object',
-      properties: { producto: { type: 'string' }, cantidad: QTY_ARG, alacena: PANTRY_ARG },
+      properties: {
+        producto: { type: 'string', description: 'Qué hay que comprar. Ejemplo: "pan lactal".' },
+        cantidad: QTY_ARG,
+        alacena: PANTRY_ARG,
+      },
       required: ['producto'],
     },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    annotations: WRITE,
   },
 ];
 

@@ -97,6 +97,9 @@ test('metadatos de OAuth', async () => {
   const server = await (await call('/.well-known/oauth-authorization-server')).json();
   assert.equal(server.token_endpoint, `${ORIGIN}/token`);
   assert.deepEqual(server.code_challenge_methods_supported, ['S256']);
+  assert.ok(server.registration_endpoint && server.response_types_supported.includes('code'));
+  assert.deepEqual(server.token_endpoint_auth_methods_supported, ['none', 'client_secret_post', 'client_secret_basic']);
+  assert.deepEqual(await (await call('/.well-known/openid-configuration')).json(), server);
 });
 
 test('/mcp sin token: 401 con dónde entrar', async () => {
@@ -148,9 +151,40 @@ test('login completo y herramientas por MCP', async () => {
   // Renovar con el refresh token.
   const renewed = await call('/token', form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: clientId }));
   assert.equal(renewed.status, 200);
-  assert.ok((await renewed.json()).access_token);
+  const renewedTokens = await renewed.json();
+  assert.ok(renewedTokens.access_token);
+  assert.equal(renewedTokens.refresh_token, refresh);
   const otherClient = await call('/token', form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: 'otro' }));
   assert.equal(otherClient.status, 400);
+});
+
+test('login como Gemini: cliente con clave (Basic), refresh token que no rota', async () => {
+  const GEMINI = 'https://oauth-redirect.googleusercontent.com/r/lp-gamp';
+  const reg = await (await call('/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [GEMINI], client_name: 'Gemini', token_endpoint_auth_method: 'client_secret_basic' }) })).json();
+  assert.equal(reg.token_endpoint_auth_method, 'client_secret_basic');
+  assert.ok(reg.client_secret);
+  const basic = (secret) => `Basic ${btoa(`${encodeURIComponent(reg.client_id)}:${encodeURIComponent(secret)}`)}`;
+  const { verifier, challenge } = await pkce();
+  const params = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: GEMINI, code_challenge: challenge, code_challenge_method: 'S256', state: 'g', scope: 'alacenas', resource: `${ORIGIN}/mcp` });
+  const pageHtml = await (await call(`/authorize?${params}`)).text();
+  assert.match(pageHtml, /<b>Gemini \(oauth-redirect\.googleusercontent\.com\)<\/b>/);
+  const request = /name="request" value="([^"]+)"/.exec(pageHtml)[1];
+  const code = new URL((await call('/authorize', form({ request, session: 'sesion-buena' }))).headers.get('location')).searchParams.get('code');
+  const exchange = (secret) => call('/token', { ...form({ grant_type: 'authorization_code', code, redirect_uri: GEMINI, code_verifier: verifier }), headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: basic(secret) } });
+  const wrong = await exchange('otra-clave');
+  assert.equal(wrong.status, 401);
+  assert.equal((await wrong.json()).error, 'invalid_client');
+  const tokens = await exchange(reg.client_secret);
+  assert.equal(tokens.status, 200);
+  const { access_token: access, refresh_token: refresh } = await tokens.json();
+  assert.equal((await mcp(access, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 200);
+
+  // Renovar: con la clave en el formulario, y devuelve el mismo refresh token.
+  const renewed = await call('/token', form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: reg.client_id, client_secret: reg.client_secret }));
+  assert.equal(renewed.status, 200);
+  assert.equal((await renewed.json()).refresh_token, refresh);
+  const noSecret = await call('/token', form({ grant_type: 'refresh_token', refresh_token: refresh, client_id: reg.client_id }));
+  assert.equal(noSecret.status, 401);
 });
 
 test('token: PKCE equivocado o sesión de Google inválida no entran', async () => {

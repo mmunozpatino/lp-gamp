@@ -70,6 +70,14 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
 });
 const oauthError = (error, description, status = 400) => json({ error, error_description: description }, status);
 
+// Claude usa 'none' (cliente público, con PKCE). Si el asistente pide una clave al registrarse, se le da una que sale del
+// id de cliente y de SECRET, así no hay que guardarla.
+const AUTH_METHODS = ['none', 'client_secret_post', 'client_secret_basic'];
+
+async function clientSecret(clientId, secret) {
+  return b64url(await crypto.subtle.digest('SHA-256', enc.encode(`lp-gamp-mcp:client-secret:${secret}:${clientId}`)));
+}
+
 export function protectedResourceMetadata(origin) {
   return {
     resource: `${origin}/mcp`,
@@ -88,7 +96,7 @@ export function authorizationServerMetadata(origin) {
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['none'],
+    token_endpoint_auth_methods_supported: AUTH_METHODS,
     scopes_supported: ['alacenas'],
   };
 }
@@ -101,20 +109,41 @@ export async function register(request, secret) {
   const bad = uris.find((uri) => !allowedRedirect(uri));
   if (bad) return oauthError('invalid_redirect_uri', `Esta dirección de vuelta no está permitida: ${bad}`);
   const name = String(body.client_name ?? '').trim().slice(0, 80);
-  const clientId = await seal({ t: 'c', r: uris, n: name }, secret);
+  const method = AUTH_METHODS.includes(body.token_endpoint_auth_method) ? body.token_endpoint_auth_method : 'none';
+  const clientId = await seal({ t: 'c', r: uris, n: name, ...(method !== 'none' && { m: method }) }, secret);
   return json({
     client_id: clientId,
     client_id_issued_at: Math.floor(Date.now() / 1000),
+    ...(method !== 'none' && { client_secret: await clientSecret(clientId, secret), client_secret_expires_at: 0 }),
     client_name: name,
     redirect_uris: uris,
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
-    token_endpoint_auth_method: 'none',
+    token_endpoint_auth_method: method,
   }, 201);
 }
 
 async function clientOf(clientId, secret) {
   return clientId ? unseal(clientId, secret, 'c') : null;
+}
+
+/** El cliente de un pedido a /token: el id (y la clave, si tiene) en el formulario o en el encabezado Basic. */
+function credentialsOf(request, form) {
+  const basic = /^Basic\s+(.+)$/i.exec(request.headers.get('authorization') ?? '');
+  if (!basic) return { id: form.get('client_id'), secret: form.get('client_secret') };
+  try {
+    const [id, ...rest] = atob(basic[1].trim()).split(':');
+    return { id: decodeURIComponent(id), secret: decodeURIComponent(rest.join(':')) };
+  } catch {
+    return { bad: true };
+  }
+}
+
+/** Si el cliente se registró con clave, la tiene que mandar bien. */
+async function secretOk(clientId, given, secret) {
+  const client = await clientOf(clientId, secret);
+  if (!client?.m) return true;
+  return typeof given === 'string' && given === await clientSecret(clientId, secret);
 }
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -218,14 +247,14 @@ async function pkceOk(verifier, challenge) {
   return b64url(await crypto.subtle.digest('SHA-256', enc.encode(verifier))) === challenge;
 }
 
-async function tokensFor(session, clientId, secret) {
+async function tokensFor(session, clientId, secret, sameRefresh = null) {
   const exp = session.expiresAt - 2 * 60 * 1000;
   const email = tokenClaims(session.idToken).email ?? '';
   return json({
     access_token: await seal({ t: 'a', uid: session.uid, email, id: session.idToken, exp }, secret),
     token_type: 'Bearer',
     expires_in: Math.max(60, Math.floor((exp - Date.now()) / 1000)),
-    refresh_token: await seal({ t: 'r', uid: session.uid, rt: session.refreshToken, cid: clientId }, secret),
+    refresh_token: sameRefresh ?? await seal({ t: 'r', uid: session.uid, rt: session.refreshToken, cid: clientId }, secret),
     scope: 'alacenas',
   });
 }
@@ -235,12 +264,15 @@ export async function token(request, secret, firebase, fetchImpl = fetch) {
   const form = await request.formData().catch(() => null);
   if (!form) return oauthError('invalid_request', 'Se esperaba un formulario.');
   const grant = form.get('grant_type');
-  const clientId = form.get('client_id');
+  const credentials = credentialsOf(request, form);
+  if (credentials.bad) return oauthError('invalid_client', 'Las credenciales del cliente no se entienden.', 401);
+  const clientId = credentials.id;
   if (grant === 'authorization_code') {
     const code = await unseal(form.get('code'), secret, 'k');
     if (!code) return oauthError('invalid_grant', 'El código no vale o venció.');
     if (clientId && clientId !== code.cid) return oauthError('invalid_grant', 'El código es de otro cliente.');
     if (form.get('redirect_uri') && form.get('redirect_uri') !== code.ru) return oauthError('invalid_grant', 'La dirección de vuelta no coincide.');
+    if (!(await secretOk(code.cid, credentials.secret, secret))) return oauthError('invalid_client', 'La clave del cliente no coincide.', 401);
     if (!(await pkceOk(form.get('code_verifier'), code.ch))) return oauthError('invalid_grant', 'La verificación PKCE no coincide.');
     try {
       return await tokensFor(await refreshSession(firebase, code.rt, fetchImpl), code.cid, secret);
@@ -252,8 +284,11 @@ export async function token(request, secret, firebase, fetchImpl = fetch) {
     const refresh = await unseal(form.get('refresh_token'), secret, 'r');
     if (!refresh) return oauthError('invalid_grant', 'El refresh token no vale.');
     if (clientId && clientId !== refresh.cid) return oauthError('invalid_grant', 'El refresh token es de otro cliente.');
+    if (!(await secretOk(refresh.cid, credentials.secret, secret))) return oauthError('invalid_client', 'La clave del cliente no coincide.', 401);
     try {
-      return await tokensFor(await refreshSession(firebase, refresh.rt, fetchImpl), refresh.cid, secret);
+      // Mientras la sesión de Google sea la misma, se devuelve el mismo refresh token (Gemini pide no rotarlo).
+      const session = await refreshSession(firebase, refresh.rt, fetchImpl);
+      return await tokensFor(session, refresh.cid, secret, session.refreshToken === refresh.rt ? form.get('refresh_token') : null);
     } catch {
       return oauthError('invalid_grant', 'La sesión de Google ya no vale: hay que volver a conectar.');
     }

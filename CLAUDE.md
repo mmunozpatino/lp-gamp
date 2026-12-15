@@ -118,6 +118,22 @@ Conectarlo (cada persona, con su cuenta de Google de LP Gamp): en el asistente, 
 remoto con la dirección `https://lp-gamp-mcp.<cuenta>.workers.dev/mcp` y entrar con Google al conectar. Por ejemplo:
 - claude.ai: Configuración > Conectores > Agregar conector personalizado (queda también en Claude Desktop y el celular).
 - Claude Code: `claude mcp add --transport http lp-gamp https://lp-gamp-mcp.<cuenta>.workers.dev/mcp` y `/mcp`.
+- Gemini (en el navegador, cuenta personal de Google): https://gemini.google.com/devmode (Gemini Apps Developer Mode) >
+  "+ Create new" > pegar la dirección > aceptar el aviso > nombre "LP Gamp" > Connect. Después, "@LP Gamp" en el chat.
+
+Lo que pide Gemini (docs de Google "Connected Apps", revisado 2026-12-15) y cómo lo cumple el servidor:
+- Streamable HTTP 2025-03-26 a 2025-11-25, solo POST con respuesta JSON (GET puede dar 405). Discovery por
+  `/.well-known/oauth-authorization-server` y necesita `registration_endpoint` (registro dinámico) y PKCE S256.
+- En el registro puede pedir `client_secret_basic`/`client_secret_post`: se le da una clave derivada del id de cliente
+  y `SECRET` (no se guarda nada). Claude sigue con `none`.
+- El refresh token no rota: al renovar se devuelve el mismo mientras la sesión de Firebase sea la misma.
+- Esquemas simples (sin `default`, `additionalProperties`, `anyOf`…) y las cuatro anotaciones (`readOnlyHint`,
+  `destructiveHint`, `idempotentHint`, `openWorldHint`) siempre: sin ellas Gemini supone que la herramienta borra.
+  `structuredContent` todavía no lo usa: las respuestas van como texto. Un test lo controla.
+- Para que lo use cualquiera sin devmode hay que publicarlo en Google Connected Console (en preview, con formulario de
+  interés): política de privacidad y términos (URLs https), ícono 512×512, verificar el dominio con
+  `/.well-known/google-connected-apps`, cuenta de prueba y revisión de Google. Una vez publicado, el esquema queda
+  fijo: cambiarlo pide una dirección nueva (`/mcp/v2`).
 
 ## Versiones y actualizaciones
 Igual que LP Exchange: cada push a `main` corre `.github/workflows/version.yml` (tests, APK firmado, release
