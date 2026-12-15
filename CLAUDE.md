@@ -33,6 +33,9 @@ stock", verde = bien / en el carrito. En Ajustes: Claro / Oscuro / Como el celul
   - `pantries/<id>/lists/<id>`: las listas del super: `createdAt`, `status` (`open` / `done`), `finishedAt`, `added`
     (si al terminar se sumó lo del carrito a la alacena) e `items`, un **mapa** de renglones (`name`, `product`, `qty`,
     `price` por unidad, `done`, `order`) para que dos personas marquen a la vez sin pisarse. Una lista en curso por alacena.
+  - Compartir: arriba en Alacena, siempre a la vista, "Compartir" (o las caras de quienes la comparten, con un +), y
+    la fila "Compartir" de cada alacena. Abren `#share-dialog`: invitar por mail, las invitaciones pendientes
+    (volver a mandar el mensaje o cancelar) y las personas (la dueña saca). `checkInvite` e `inviteMessage` en `ui/pantry.js`.
   - Invitar: se suma el mail a `invites` y se comparte un mensaje con el link. Quien entra con ese mail ve "Te
     invitó…" (inicio y lista de alacenas) y al aceptar pasa a `members`. La dueña saca personas y borra la alacena;
     las demás pueden salir.

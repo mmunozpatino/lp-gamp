@@ -600,6 +600,51 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .edit-danger .hint { margin: 0; }
 .edit-danger .button { width: 100%; }
 #pantry-people .row { padding-right: 10px; }
+
+
+/* ---------- Compartir una alacena ---------- */
+
+.share-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+.share-button .si { width: 18px; height: 18px; }
+.share-button.with-people { gap: 0; padding: 0; background: transparent; }
+.share-button.with-people .avatar + .avatar { margin-left: -10px; }
+.avatar.add { background: var(--accent); color: var(--on-accent); }
+.avatar.add .si { width: 15px; height: 15px; stroke-width: 2.6; }
+.share-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--text);
+  text-align: left;
+}
+.share-row .badge-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center; flex: none; }
+.share-row .text { flex: 1; min-width: 0; }
+.share-row strong { display: block; font-size: 0.95rem; }
+.share-row small { display: block; color: var(--muted); font-size: 0.8rem; }
+.share-form { display: flex; flex-direction: column; gap: 6px; }
+.share-form label strong { font-size: 0.95rem; }
+.share-field { display: flex; gap: 8px; }
+.share-field input { flex: 1; min-width: 0; height: 46px; padding: 0 14px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--card-2); color: var(--text); outline: 0; font-size: 1rem; }
+.share-field input:focus { border-color: var(--accent); }
+.share-field .button { flex: none; border-radius: 14px; }
+#share-pending .row, #share-people .row { padding-right: 10px; }
+#share-pending .icon-button { width: 38px; height: 38px; background: var(--soft); }
 .invitations { display: flex; flex-direction: column; gap: 8px; }
 .invitations:empty { display: none; }
 .invitation { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 20px; background: var(--accent-soft); }
