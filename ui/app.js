@@ -416,7 +416,7 @@ function renderListBanner(summary) {
     icon('next'));
 }
 
-/** Arriba, siempre a la vista: "Compartir" si la ve solo una persona; si no, las caras de quienes la comparten. */
+/** Arriba, siempre a la vista: el ícono de compartir si la ve solo una persona; si no, las caras de quienes la comparten. */
 function renderShareButton(pantry) {
   const button = $('#people-button');
   const people = peopleOf(pantry, user.uid);
@@ -424,7 +424,7 @@ function renderShareButton(pantry) {
   button.setAttribute('aria-label', isShared(pantry) ? `Compartir ${pantry.name}: ${sharedText(pantry)}` : `Compartir ${pantry.name}`);
   if (!isShared(pantry)) {
     button.classList.remove('with-people');
-    button.replaceChildren(icon('addPerson'), el('span', {}, 'Compartir'));
+    button.replaceChildren(icon('addPerson'));
     return;
   }
   button.classList.add('with-people');
