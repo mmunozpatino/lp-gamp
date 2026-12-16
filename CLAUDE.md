@@ -91,7 +91,7 @@ de las alacenas, cada una con su cuenta de Google: entra por OAuth 2.1 (PKCE y r
 mismo login de Firebase que la app, y habla con Firestore con el token de esa persona, así que **las reglas de
 `firestore.rules` se aplican igual** (solo ve lo suyo). Acepta volver a cualquier asistente con https (o localhost);
 la página de login dice a qué sitio conecta.
-- En la app: Ajustes > "Conectar tu asistente de IA" (guía, Copiar dirección y Compartir). Se muestra cuando
+- En la app: Ajustes > "Conectar con asistentes de IA" abre `#agent-dialog`: la dirección (Copiar y Compartir) y la guía para Gemini, Claude u otro asistente. Se muestra cuando
   `AGENT_CONNECTOR_URL` (en `ui/app.js`) tiene la dirección del servidor publicado, terminada en `/mcp`.
 - Herramientas: `listar_alacenas`, `ver_stock` (filtros queda poco / sin stock), `buscar_producto`, `sumar_compra`,
   `descontar_uso`, `ver_lista_del_super`, `agregar_a_la_lista`. Usan `ui/pantry.js` (la marca no importa:

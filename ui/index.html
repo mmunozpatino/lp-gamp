@@ -337,22 +337,10 @@
       </section>
       <section id="agent-card" class="card" hidden>
         <p class="eyebrow">Asistente de IA</p>
-        <h3>Conectar tu asistente de IA</h3>
-        <p class="hint">Con el asistente que uses (el que acepte conectores MCP), podés pedirle «compré 2 leches» o «¿qué me falta en Casa?» y lo carga acá. Cada persona lo conecta con su cuenta de Google y ve solo sus alacenas.</p>
-        <ol class="steps">
-          <li>Copiá la dirección del conector de LP Gamp.</li>
-          <li>En tu asistente, buscá en su configuración <b>Conectores</b>, <b>Integraciones</b> o <b>Servidores MCP</b> y agregá uno nuevo con esa dirección (nombre: LP Gamp).</li>
-          <li>Al conectar, entrá con la misma cuenta de Google de LP Gamp.</li>
-        </ol>
-        <p id="agent-url" class="connector-url"></p>
-        <details class="tech">
-          <summary>Datos técnicos</summary>
-          <p class="hint">Servidor MCP remoto por HTTP (Streamable HTTP), con login OAuth 2.1 (PKCE y registro dinámico de clientes). Herramientas: ver alacenas y stock, buscar, sumar compras, descontar lo usado y la lista del super.</p>
-        </details>
-        <p id="agent-demo" class="hint" hidden>Ahora estás en modo de prueba: el asistente ve lo de tu cuenta de Google, no lo de este dispositivo.</p>
+        <h3>LP Gamp en Gemini o Claude</h3>
+        <p class="hint">Pedile a tu asistente «compré 2 leches» o «¿qué me falta en Casa?» y lo carga acá.</p>
         <div class="button-row">
-          <button id="agent-copy" class="button primary" type="button">Copiar dirección</button>
-          <button id="agent-share" class="button" type="button">Compartir</button>
+          <button id="open-agent" class="button primary" type="button">Conectar con asistentes de IA</button>
         </div>
       </section>
       <section class="card">
@@ -369,6 +357,73 @@
   </dialog>
 
   <!-- Editar una alacena: cambiarle el nombre y borrarla (quien la creó) o salir (las demás) -->
+  <dialog id="agent-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>Asistentes de IA</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <section class="card">
+        <p class="hint">Conectá LP Gamp a tu asistente de IA y pedile cosas como «compré 2 leches», «usé una lata de tomate» o «¿qué me falta en Casa?»: lo carga en tus alacenas. Cada persona lo conecta con su cuenta de Google y ve solo sus alacenas.</p>
+        <p class="eyebrow agent-label">Dirección del conector</p>
+        <p id="agent-url" class="connector-url"></p>
+        <div class="button-row">
+          <button id="agent-copy" class="button primary" type="button">Copiar dirección</button>
+          <button id="agent-share" class="button" type="button">Compartir</button>
+        </div>
+        <p id="agent-demo" class="hint" hidden>Ahora estás en modo de prueba: el asistente ve lo de tu cuenta de Google, no lo de este dispositivo.</p>
+      </section>
+      <div id="agent-choice" class="segmented wide" role="radiogroup" aria-label="Asistente">
+        <button type="button" data-agent="gemini" role="radio">Gemini</button>
+        <button type="button" data-agent="claude" role="radio">Claude</button>
+        <button type="button" data-agent="otro" role="radio">Otro</button>
+      </div>
+      <section class="card" data-agent-guide="gemini">
+        <p class="eyebrow">Gemini</p>
+        <h3>Conectarlo en Gemini</h3>
+        <p class="hint">Se conecta una vez desde la compu, con tu cuenta personal de Google.</p>
+        <ol class="steps">
+          <li>En la compu, entrá a <b>gemini.google.com</b>.</li>
+          <li>Abajo a la izquierda, tocá el engranaje (<b>Configuración y ayuda</b>) y, en Preferencias, <b>Developer Mode</b> (o entrá a <b>gemini.google.com/devmode</b>).</li>
+          <li>Tocá <b>+ Create new</b> y pegá la dirección del conector en <b>MCP Server URL</b>.</li>
+          <li>Aceptá el aviso de seguridad y tocá <b>Connect</b>.</li>
+          <li>Ponele de nombre <b>LP Gamp</b>, revisá que aparezcan sus acciones y tocá <b>Connect</b>.</li>
+          <li>Se abre la página de LP Gamp: entrá con la misma cuenta de Google que usás acá.</li>
+        </ol>
+        <p class="hint agent-use">Para usarlo, escribí <b>@LP Gamp</b> en el chat, por ejemplo «@LP Gamp compré 2 leches». Ya conectado, también deberías poder usarlo así en la app de Gemini del celular.</p>
+        <details class="tech">
+          <summary>¿No aparece Developer Mode?</summary>
+          <p class="hint">Por ahora Gemini lo muestra solo en inglés. Cambiá el idioma de tu cuenta de Google a English (United States) en myaccount.google.com/language, recargá Gemini y buscalo de nuevo. Cuando termines, lo volvés a español en el mismo lugar: LP Gamp queda conectado.</p>
+        </details>
+      </section>
+      <section class="card" data-agent-guide="claude" hidden>
+        <p class="eyebrow">Claude</p>
+        <h3>Conectarlo en Claude</h3>
+        <p class="hint">Se conecta una vez en claude.ai y queda también en Claude para la compu y en la app del celular.</p>
+        <ol class="steps">
+          <li>Entrá a <b>claude.ai</b> (o abrí Claude en la compu).</li>
+          <li>Andá a <b>Configuración</b> &gt; <b>Conectores</b> y tocá <b>Agregar conector personalizado</b>.</li>
+          <li>De nombre poné <b>LP Gamp</b> y pegá la dirección del conector. Tocá <b>Agregar</b>.</li>
+          <li>Tocá <b>Conectar</b>: se abre la página de LP Gamp. Entrá con la misma cuenta de Google que usás acá.</li>
+        </ol>
+        <p class="hint agent-use">Para usarlo, pedíselo en cualquier chat, por ejemplo «¿qué me falta en Casa?». Si no lo usa, revisá que LP Gamp esté activado en el menú de herramientas del chat.</p>
+      </section>
+      <section class="card" data-agent-guide="otro" hidden>
+        <p class="eyebrow">Otro asistente</p>
+        <h3>ChatGPT, Cursor y otros</h3>
+        <p class="hint">Sirve con cualquier asistente que acepte conectores MCP remotos.</p>
+        <ol class="steps">
+          <li>En la configuración del asistente, buscá <b>Conectores</b>, <b>Integraciones</b> o <b>Servidores MCP</b>.</li>
+          <li>Agregá uno nuevo con el nombre <b>LP Gamp</b> y la dirección del conector.</li>
+          <li>Al conectar, entrá con la misma cuenta de Google que usás acá.</li>
+        </ol>
+        <details class="tech">
+          <summary>Datos técnicos</summary>
+          <p class="hint">Servidor MCP remoto por HTTP (Streamable HTTP), con login OAuth 2.1 (PKCE y registro dinámico de clientes). Herramientas: ver alacenas y stock, buscar, sumar compras, descontar lo usado y la lista del super.</p>
+        </details>
+      </section>
+    </div>
+  </dialog>
   <dialog id="pantry-edit-dialog" class="modal">
     <form id="pantry-edit-form" method="dialog">
       <h2>Editar alacena</h2>

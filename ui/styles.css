@@ -792,6 +792,10 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .steps b { color: var(--text); font-weight: 650; }
 .connector-url { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-family: ui-monospace, monospace; font-size: 0.8rem; word-break: break-all; user-select: all; }
 .tech { margin-top: 10px; }
+.agent-label { margin-top: 14px; }
+.agent-label + .connector-url { margin-top: 6px; }
+.agent-use { margin-top: 12px; }
+.agent-use b { color: var(--text); }
 .tech summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .notes { font-size: 0.9rem; line-height: 1.45; }
 .notes:empty { display: none; }

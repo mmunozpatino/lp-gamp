@@ -1578,11 +1578,26 @@ const AGENT_CONNECTOR_URL = 'https://lp-gamp-mcp.ladypurple.workers.dev/mcp';
 
 function setupAgentCard() {
   $('#agent-card').hidden = !AGENT_CONNECTOR_URL;
-  if (!AGENT_CONNECTOR_URL) return;
+}
+
+/** Muestra la guía de un asistente (gemini, claude u otro). */
+function showAgentGuide(agent) {
+  $('#agent-choice').querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.agent === agent)));
+  document.querySelectorAll('[data-agent-guide]').forEach((card) => { card.hidden = card.dataset.agentGuide !== agent; });
+}
+
+$('#open-agent').addEventListener('click', () => {
   $('#agent-url').textContent = AGENT_CONNECTOR_URL;
   $('#agent-demo').hidden = !db.demoMode && !db.testModeChosen;
   $('#agent-share').hidden = !navigator.share;
-}
+  showAgentGuide('gemini');
+  openDialog($('#agent-dialog'));
+});
+
+$('#agent-choice').addEventListener('click', (event) => {
+  const agent = event.target.closest('button')?.dataset.agent;
+  if (agent) showAgentGuide(agent);
+});
 
 $('#agent-copy').addEventListener('click', async () => {
   try {
