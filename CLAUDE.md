@@ -68,7 +68,7 @@ usuaria: nada de dos barras).
   apretado el producto en Alacena (con "Deshacer"). Si ya está en la lista (y no en el carrito), sube la cantidad; si
   no hay lista en curso, la empieza con ese renglón (igual que `agregar_a_la_lista` del conector). Lo que está en la
   lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista", "Sumar algo más" busca en toda la
-  alacena (o anota lo que no está). Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
+  alacena (o anota lo que no está); si no falta nada, muestra toda la alacena para sumar con un toque. Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
 - La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
   el super marcar lo que va al carrito (solo con la casilla) y anotar el precio por unidad. La cantidad, con − y + (con
   una sola, el − la saca de la lista, con "Deshacer"); tocar el nombre no hace nada. Al terminar: "Solo

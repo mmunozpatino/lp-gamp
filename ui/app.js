@@ -1521,7 +1521,7 @@ function renderInvitations() {
 // ---------- Lista del super ----------
 
 /** Armar una lista nueva: lo que falta, con su cantidad, y lo que se agregue a mano. */
-let build = null; // { lines: [{ key, name, product, qty, on, status, units }] }
+let build = null; // { lines: [{ key, name, product, qty, on, status, units }], browse }
 
 function openBuild() {
   if (openList(data, pantryId)) {
@@ -1531,6 +1531,8 @@ function openBuild() {
   const { out, low } = listSuggestions(data, pantryId);
   build = {
     lines: [...out, ...low].map((i) => ({ key: i.product.id, name: i.product.name, product: i.product.id, qty: i.qty, on: true, status: i.status, units: i.units })),
+    // Si no falta nada, abajo se ofrece toda la alacena, para armarla con toques sin buscar.
+    browse: !out.length && !low.length,
   };
   $('#build-search').value = '';
   renderBuild();
@@ -1564,7 +1566,7 @@ function renderBuild() {
     .filter(([, lines]) => lines.length);
   $('#build-lines').replaceChildren(...(groups.length
     ? groups.flatMap(([title, lines]) => [el('h3', { class: 'section-title' }, title), el('div', { class: 'rows' }, lines.map(buildRow))])
-    : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Buscá abajo lo que quieras comprar.')]));
+    : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Tocá abajo lo que quieras comprar, o buscalo.')]));
   renderBuildResults();
   const count = build.lines.filter((l) => l.on).length;
   $('#build-create').textContent = count ? `Crear lista con ${count} ${count === 1 ? 'cosa' : 'cosas'}` : 'Crear lista';
@@ -1581,7 +1583,8 @@ const productNamed = (name) => data.items.find((i) => i.pantry === pantryId && n
 function renderBuildResults() {
   const text = $('#build-search').value.trim();
   const taken = build.lines.map((l) => l.product).filter(Boolean);
-  const found = listCandidates(data, pantryId, text, taken);
+  const found = text ? listCandidates(data, pantryId, text, taken)
+    : build.browse ? itemsOf(data, pantryId).filter((i) => !taken.includes(i.product.id)) : [];
   const add = (line) => {
     const known = line.product && build.lines.find((l) => l.product === line.product);
     if (known) known.on = true;
