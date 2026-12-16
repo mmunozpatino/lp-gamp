@@ -1,7 +1,7 @@
 // Lógica de LP Gamp, sin pantalla ni base de datos: qué hay en cada alacena, qué falta, búsqueda y favoritos.
 //
 // Los datos (iguales en Firestore y en el modo de prueba):
-// - pantries: { id, name, owner, members: [uid], people: { uid: { name, email } }, invites: [email], createdAt }
+// - pantries: { id, name, owner, members: [uid], people: { uid: { name, email, photo? } }, invites: [email], createdAt }
 //   Cada alacena se comparte por separado: la ven y la editan las personas de `members`. `invites` son los mails
 //   de Google invitados que todavía no aceptaron.
 // - items: { id, pantry, name, category, barcodes: [], units, min, uses, brands, createdAt }
@@ -161,8 +161,35 @@ export function cleanEmail(text) {
 export function peopleOf(pantry, me) {
   return (pantry.members ?? []).map((uid) => {
     const info = pantry.people?.[uid] ?? {};
-    return { uid, name: info.name || info.email || 'Sin nombre', email: info.email ?? '', owner: uid === pantry.owner, me: uid === me };
+    return {
+      uid, name: info.name || info.email || 'Sin nombre', email: info.email ?? '', photo: photoUrl(info.photo),
+      owner: uid === pantry.owner, me: uid === me,
+    };
   }).sort((a, b) => b.owner - a.owner || byName(a.name, b.name));
+}
+
+/** La foto de perfil de Google, solo si es una dirección https; si no, '' (se muestran las iniciales). */
+export function photoUrl(url) {
+  try {
+    return new URL(url).protocol === 'https:' ? String(url) : '';
+  } catch {
+    return '';
+  }
+}
+
+/** Lo que se guarda de una persona en `people` de cada alacena: nombre, mail y, si tiene, la foto. */
+export function personInfo(me) {
+  const photo = photoUrl(me.photo);
+  return { name: me.name, email: me.email, ...(photo ? { photo } : {}) };
+}
+
+/** Las alacenas donde lo guardado de `me` (nombre, mail o foto) quedó viejo: hay que actualizarlo. */
+export function outdatedPeople(pantries, me) {
+  const info = personInfo(me);
+  return pantries.filter((p) => (p.members ?? []).includes(me.uid)).filter((p) => {
+    const saved = p.people?.[me.uid] ?? {};
+    return saved.name !== info.name || saved.email !== info.email || (saved.photo ?? '') !== (info.photo ?? '');
+  }).map((p) => p.id);
 }
 
 /** Si la alacena la comparten varias personas (o hay invitaciones pendientes). */

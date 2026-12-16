@@ -26,3 +26,14 @@ test('megabytes con un decimal y coma', () => {
   assert.equal(megabytes(0), '0,0 MB');
   assert.equal(megabytes(undefined), '0,0 MB');
 });
+
+test('CHANGELOG.md: cada versión con su fecha y sus cambios', async () => {
+  const { changelogMarkdown } = await import('../scripts/changelog.mjs');
+  const md = changelogMarkdown({ versions: [
+    { version: '0.1.2', date: '2026-12-16', changes: [{ title: 'Algo nuevo', body: 'Explicación.' }] },
+    { version: '0.1.1', date: '2026-12-15', changes: [] },
+  ] });
+  assert.match(md, /^# Novedades de LP Gamp\n/);
+  assert.match(md, /## 0\.1\.2 \(2026-12-16\)\n\n- Algo nuevo\n\n  Explicación\.\n/);
+  assert.match(md, /## 0\.1\.1 \(2026-12-15\)\n\nSin cambios en la app\.\n$/);
+});

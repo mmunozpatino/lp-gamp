@@ -159,11 +159,27 @@ Lo que pide Gemini (docs de Google "Connected Apps", revisado 2026-12-15) y cóm
   `/.well-known/google-connected-apps`, cuenta de prueba y revisión de Google. Una vez publicado, el esquema queda
   fijo: cambiarlo pide una dirección nueva (`/mcp/v2`).
 
+## Cómo se trabaja: PRs a `develop` (decisión de la usuaria, 2026-12-16)
+Cada push a `main` publica una versión, así que **nadie trabaja ni pushea directo a `main` ni a `develop`**. La
+usuaria decide cuándo sale una versión.
+1. Cada cambio en su rama, que sale de `develop` (`git switch -c claude/<tema> origin/develop`).
+2. Se pushea la rama y se abre un PR **a `develop`** (`gh pr create --base develop`), en español: el título y la
+   descripción son la novedad que se va a leer en la app (entendibles, sin datos personales). Un PR por tema.
+   En cada PR corre `.github/workflows/ci.yml` (los tests).
+3. La usuaria revisa y mergea a `develop` con **"Squash and merge"**: el commit que queda es el título y la
+   descripción del PR, y eso sale en las novedades. Un agente no mergea sin que ella lo diga.
+4. Para sacar versión: un PR **de `develop` a `main`**, mergeado con **"Create a merge commit"** (nunca squash: si
+   no, `develop` y `main` se separan). El resumen de los tests de ese PR muestra las novedades de la versión que va a
+   salir (`node scripts/changelog.mjs --proxima`). Al mergear sale la versión.
+5. Al publicarla, el workflow escribe `CHANGELOG.md` (todas las versiones con sus cambios) y lo commitea en
+   `develop`: no se edita a mano.
+
 ## Versiones y actualizaciones
-Igual que LP Exchange: cada push a `main` corre `.github/workflows/version.yml` (tests, APK firmado, release
+Igual que LP Exchange: cada push a `main` (solo llega por el PR de `develop`) corre `.github/workflows/version.yml` (tests, APK firmado, release
 `v0.1.<corrida>` con `LP-Gamp.apk` y `version.json`, y la web en GitHub Pages). `scripts/build-info.mjs` escribe
 `ui/build-info.json` y `ui/changelog.json` (no se commitean; sin ellos la app es de desarrollo y no busca nada).
 En la web no se buscan actualizaciones: siempre es la última.
-- **Novedades = mensajes de commit**, públicos y leídos en la app: en español, entendibles, sin datos personales.
+- **Novedades = mensajes de commit** (con squash, el título y la descripción de cada PR), públicos y leídos en la app
+  y en `CHANGELOG.md`: en español, entendibles, sin datos personales.
 - **Firma:** `~/.lp-gamp-firma` (`lp-release.jks`, `clave.txt`), fuera del repo; en GitHub, secretos
   `ANDROID_KEYSTORE_BASE64` y `ANDROID_KEYSTORE_PASSWORD`. Si se pierde, hay que desinstalar en cada dispositivo.

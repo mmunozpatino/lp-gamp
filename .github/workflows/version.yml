@@ -1,4 +1,4 @@
-# Cada push a main publica una versión con el APK (la app la detecta y la ofrece) y actualiza la web en GitHub Pages.
+# Cada push a main publica una versión (a main solo llega develop, con un PR: ver "Cómo se trabaja" en CLAUDE.md) con el APK (la app la detecta y la ofrece) y actualiza la web en GitHub Pages.
 # La versión es 0.1.<número de corrida>, y el código de versión de Android, ese mismo número.
 name: Versión
 
@@ -79,6 +79,31 @@ jobs:
           --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
           --title "LP Gamp $LP_VERSION"
           --notes-file "$RUNNER_TEMP/novedades.md"
+
+  # CHANGELOG.md con la versión nueva, en develop (así llega a main con la próxima versión). El push con el token
+  # del workflow no dispara otro workflow.
+  changelog:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Escribir CHANGELOG.md
+        run: node scripts/changelog.mjs --md && cp CHANGELOG.md "$RUNNER_TEMP/CHANGELOG.md"
+      - name: Commit en develop
+        run: |
+          git fetch origin develop
+          git switch develop
+          cp "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
+          git diff --quiet -- CHANGELOG.md && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "CHANGELOG.md: versión $LP_VERSION" -- CHANGELOG.md
+          git push origin develop
 
   # La versión web: la misma pantalla, publicada en https://mmunozpatino.github.io/lp-gamp/
   web:
