@@ -4,7 +4,8 @@
 //
 // En Firestore:
 //   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email } }, invites: [mail] }
-//   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, createdAt }
+//   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, brands, createdAt }
+//                                    brands: { <clave>: { name, units, codes } } (ver "Marcas" en pantry.js)
 //   pantries/<alacena>/lists/<id>    listas del super: { pantry, createdAt, createdBy, status, finishedAt, added, items }
 // Cada alacena se comparte por separado: la leen y la editan sus `members` (ver firestore.rules). Invitar es sumar
 // un mail de Google a `invites`; quien entra con ese mail la ve en "Te invitaron" y al aceptar pasa a `members`.
@@ -14,7 +15,8 @@
 
 import { firebaseConfig } from './firebase-config.js';
 import {
-  DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, changeUnits, cleanBarcode, cleanEmail, cleanName, demoImport, hasDemoData, storageMode,
+  DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, brandKey, brandOfCode, brandUnits, changeBrand, cleanBarcode, cleanBrand,
+  cleanEmail, cleanName, demoImport, hasDemoData, storageMode,
 } from './pantry.js';
 
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[-.]/g, '').slice(0, 20);
@@ -188,11 +190,13 @@ function firestoreBackend(db, user) {
       if (!snapshot.metadata.fromCache) retries.delete(pantryId);
       resolveFirst();
       update();
-      // Dos personas usaron lo último a la vez: no queda en negativo.
+      // Dos personas usaron lo último a la vez: no queda en negativo (ni el total ni una marca).
       for (const item of items) {
-        if (Number(item.units) < 0 && !snapshot.metadata.hasPendingWrites) {
-          backend?.write([{ type: 'update', pantry: pantryId, item: item.id, doc: { units: 0 } }]);
-        }
+        if (snapshot.metadata.hasPendingWrites) break;
+        const doc = {};
+        if (Number(item.units) < 0) doc.units = 0;
+        for (const [key, brand] of Object.entries(item.brands ?? {})) if (Number(brand?.units) < 0) doc[`brands.${key}.units`] = 0;
+        if (Object.keys(doc).length) backend?.write([{ type: 'update', pantry: pantryId, item: item.id, doc }]);
       }
     }, fail);
     itemListeners.set(pantryId, () => { stopItems(); stopLists(); });
@@ -418,17 +422,23 @@ export function declineInvite(pantryId) {
 
 // ---------- Productos ----------
 
-/** Crea un producto en la alacena. Devuelve su id. */
-export async function createItem(pantry, { name, category = '', barcodes = [], units = 0, min = DEFAULT_MIN }) {
+/**
+ * Crea un producto en la alacena. Devuelve su id. `units` es el total; `brands` ({ clave: { name, units, codes } })
+ * dice cuántas son de cada marca (el resto, sin marca).
+ */
+export async function createItem(pantry, { name, category = '', barcodes = [], units = 0, min = DEFAULT_MIN, brands = null }) {
   const id = newId();
   const codes = [...new Set(barcodes.map(cleanBarcode).filter(Boolean))];
-  await write([{
-    type: 'set',
-    pantry,
-    item: id,
-    doc: { pantry, name: cleanName(name), category, barcodes: codes, units, min, uses: 0, createdAt: Date.now() },
-  }]);
+  const doc = { pantry, name: cleanName(name), category, barcodes: codes, units, min, uses: 0, createdAt: Date.now() };
+  if (brands && Object.keys(brands).length) doc.brands = brands;
+  await write([{ type: 'set', pantry, item: id, doc }]);
   return id;
+}
+
+/** Una marca para escribir: { key, name } a partir del nombre, o null si no hay marca. */
+export function brandRef(name) {
+  const clean = cleanBrand(name);
+  return clean && brandKey(clean) ? { key: brandKey(clean), name: clean } : null;
 }
 
 export function updateItem(pantry, id, changes) {
@@ -437,14 +447,25 @@ export function updateItem(pantry, id, changes) {
   return write([{ type: 'update', pantry, item: id, doc }]);
 }
 
-/** Un código es de un solo producto en cada alacena: si lo tenía otro, se lo saca. */
-export function addBarcode(pantry, id, code) {
+/**
+ * Un código es de un solo producto en cada alacena: si lo tenía otro, se lo saca. Con `brand` ({ key, name }), el código
+ * queda como de esa marca (y deja de ser de otra marca del mismo producto).
+ */
+export function addBarcode(pantry, id, code, brand = null) {
   const clean = cleanBarcode(code);
   if (!clean) return undefined;
   const ops = data.items
     .filter((i) => i.pantry === pantry && i.id !== id && (i.barcodes ?? []).includes(clean))
     .map((i) => ({ type: 'update', pantry, item: i.id, doc: { barcodes: remove(clean) } }));
-  ops.push({ type: 'update', pantry, item: id, doc: { barcodes: union(clean) } });
+  const doc = { barcodes: union(clean) };
+  if (brand) {
+    const product = itemById(pantry, id);
+    const before = brandOfCode(product, clean);
+    if (before && before !== brand.key) doc[`brands.${before}.codes`] = remove(clean);
+    doc[`brands.${brand.key}.codes`] = union(clean);
+    if (!product?.brands?.[brand.key]?.name) doc[`brands.${brand.key}.name`] = brand.name;
+  }
+  ops.push({ type: 'update', pantry, item: id, doc });
   return write(ops);
 }
 
@@ -462,18 +483,77 @@ export function restoreItem(previous) {
 }
 
 /**
- * Suma o resta unidades. Devuelve el producto anterior (para "Deshacer") y las unidades nuevas, o null si no cambió
- * nada (usar algo que ya está en 0). Escribe sumas y no el total, así no pisa lo que cargó otra persona a la vez.
+ * Suma o resta unidades de una marca (`brand`: { key, name }, o null para lo que no tiene marca). Devuelve el producto
+ * anterior (para "Deshacer"), las unidades nuevas y la marca que se tocó ({ key, name } o null), o null si no cambió
+ * nada (usar algo que ya está en 0). Al usar una marca que está en 0, sale de lo sin marca o de otra (ver useFrom).
+ * Escribe sumas y no el total, así no pisa lo que cargó otra persona a la vez; el total y la marca, juntos.
  */
-export async function changeStock(pantry, id, delta) {
+export async function changeStock(pantry, id, delta, brand = null) {
   const previous = itemById(pantry, id);
   if (!previous) return null;
-  const { units, uses, unitsDelta, usesDelta, changed } = changeUnits(previous, delta);
+  const { key, units, uses, unitsDelta, usesDelta, changed } = changeBrand(previous, delta, brand?.key ?? null);
   if (!changed) return null;
   const doc = { units: inc(unitsDelta) };
   if (usesDelta) doc.uses = inc(usesDelta);
+  let touched = null;
+  if (key) {
+    doc[`brands.${key}.units`] = inc(unitsDelta);
+    const name = previous.brands?.[key]?.name || (key === brand?.key ? brand.name : key);
+    if (!previous.brands?.[key]?.name) doc[`brands.${key}.name`] = name;
+    touched = { key, name };
+  }
   await write([{ type: 'update', pantry, item: id, doc }]);
-  return { previous: { ...previous }, next: { ...previous, units, uses } };
+  return { previous: { ...previous }, next: { ...previous, units, uses }, brand: touched };
+}
+
+/** "Se terminó" una marca (null = lo sin marca): descuenta todo lo que había de esa. Devuelve el producto anterior o null. */
+export async function finishStock(pantry, id, key = null) {
+  const previous = itemById(pantry, id);
+  const left = previous ? brandUnits(previous, key) : 0;
+  if (!left) return null;
+  const doc = { units: inc(-left), uses: inc(1) };
+  if (key) doc[`brands.${key}.units`] = inc(-left);
+  await write([{ type: 'update', pantry, item: id, doc }]);
+  return { ...previous };
+}
+
+/**
+ * Guarda la ficha de un producto: nombre, categoría, mínimo y cuántas hay sin marca (`none`) y de cada marca
+ * (`brands`: [{ key, name, units }]); `removed`: claves de marcas que se sacaron (sus unidades pasan a sin marca).
+ */
+export function saveProduct(pantry, id, { name, category, min, none, brands = [], removed = [] }) {
+  const product = itemById(pantry, id);
+  const doc = {
+    name: cleanName(name) || product?.name || 'Producto',
+    category,
+    min,
+    units: none + brands.reduce((sum, b) => sum + b.units, 0),
+  };
+  for (const brand of brands) {
+    doc[`brands.${brand.key}.name`] = brand.name;
+    doc[`brands.${brand.key}.units`] = brand.units;
+  }
+  for (const key of removed) if (product?.brands?.[key]) doc[`brands.${key}`] = drop();
+  return write([{ type: 'update', pantry, item: id, doc }]);
+}
+
+/**
+ * Junta un producto con otro de la misma alacena (ponerle el nombre de otro): pasan las unidades (`units`, el total) y
+ * las marcas (`brands`: [{ key, name, units, codes }], como quedaron en la ficha), y se borra el primero. Los códigos
+ * se pasan aparte con addBarcode.
+ */
+export function mergeItems(pantry, fromId, toId, { units = 0, brands = [] } = {}) {
+  const doc = {};
+  if (units) doc.units = inc(units);
+  for (const brand of brands) {
+    if (brand.units) doc[`brands.${brand.key}.units`] = inc(brand.units);
+    doc[`brands.${brand.key}.name`] = brand.name;
+    if (brand.codes?.length) doc[`brands.${brand.key}.codes`] = union(...brand.codes);
+  }
+  return write([
+    ...(Object.keys(doc).length ? [{ type: 'update', pantry, item: toId, doc }] : []),
+    { type: 'delete', pantry, item: fromId },
+  ]);
 }
 
 // ---------- Listas del super ----------

@@ -170,3 +170,71 @@ test('dos alacenas con el mismo nombre: pregunta cuál, y por id la encuentra', 
   await assert.rejects(run(store, 'ver_stock', { alacena: 'Casa' }), /más de una alacena que coincide con "Casa": "Casa" \(id casa, 3 productos\), "Casa" \(id casa2, 0 productos\)/);
   assert.match(await run(store, 'ver_stock', { alacena: 'casa2' }), /^Casa: 0 productos/);
 });
+
+// ---------- Marcas ----------
+
+const withBrands = () => {
+  const docs = sampleDocs();
+  docs['pantries/casa/items/leche'] = {
+    ...docs['pantries/casa/items/leche'],
+    barcodes: ['7790742000017', '7791111111111'],
+    brands: {
+      la_serenisima: { name: 'La Serenísima', units: 2, codes: ['7790742000017'] },
+      ilolay: { name: 'Ilolay', units: 0, codes: ['7791111111111'] },
+    },
+  };
+  return docs;
+};
+
+test('ver_stock y buscar_producto muestran cuántas hay de cada marca', async () => {
+  const store = fakeStore('yo', withBrands());
+  assert.match(await run(store, 'ver_stock', { alacena: 'Casa' }), /- Leche: 3 unidades \(2 La Serenísima y 1 sin marca\)/);
+  assert.match(await run(store, 'buscar_producto', { texto: 'serenisima' }), /Leche: 3 unidades \(2 La Serenísima y 1 sin marca\)/);
+  // Sin marcas, como antes.
+  assert.match(await run(store, 'ver_stock', { alacena: 'Casa' }), /- Yerba: 1 unidad \(queda poco\)/);
+});
+
+test('sumar_compra: con marca suma el total y esa marca juntos; sin marca, solo el total', async () => {
+  const store = fakeStore('yo', withBrands());
+  assert.match(await run(store, 'sumar_compra', { alacena: 'Casa', producto: 'leche', marca: 'Ilolay', cantidad: 2 }), /Leche Ilolay en Casa: \+2, ahora hay 5 unidades \(2 Ilolay, 2 La Serenísima y 1 sin marca\)/);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: 2, 'brands.ilolay.units': 2 } }]);
+  await run(store, 'sumar_compra', { alacena: 'Casa', producto: 'leche', marca: 'Sancor' });
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: 1, 'brands.sancor.units': 1 }, update: { 'brands.sancor.name': 'Sancor' } }]);
+  await run(store, 'sumar_compra', { alacena: 'Casa', producto: 'leche' });
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: 1 } }]);
+  // Con el código de una marca, a esa marca.
+  await run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '7790742000017' });
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: 1, 'brands.la_serenisima.units': 1 }, unions: { 'brands.la_serenisima.codes': ['7790742000017'] } }]);
+  assert.equal(item(store, 'casa/items/leche').units, 8);
+});
+
+test('sumar_compra: un código nuevo con la marca de Open Food Facts', async () => {
+  const store = fakeStore('yo', withBrands());
+  const lookup = async () => ({ name: 'Yerba Mate Playadito 1 kg', brand: 'Playadito' });
+  assert.match(await run(store, 'sumar_compra', { alacena: 'Casa', codigo_de_barras: '7791234567890' }, lookup), /Yerba Playadito en Casa: \+1, ahora hay 2 unidades \(1 Playadito y 1 sin marca\)/);
+  assert.deepEqual(item(store, 'casa/items/yerba').brands, { playadito: { name: 'Playadito', units: 1, codes: ['7791234567890'] } });
+  // Lo que no está en la alacena se da de alta con esa marca.
+  await run(store, 'sumar_compra', { alacena: 'Oficina', producto: 'yerba', marca: 'Taragüí', cantidad: 2 });
+  const created = Object.entries(store.db).find(([key, doc]) => key.startsWith('pantries/oficina/items/') && doc.name === 'Yerba')[1];
+  assert.deepEqual(created.brands, { taragui: { name: 'Taragüí', units: 2, codes: [] } });
+});
+
+test('descontar_uso: con stock de varias marcas pregunta de cuál', async () => {
+  const store = fakeStore('yo', withBrands());
+  await assert.rejects(run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche' }), /varias marcas en Casa: La Serenísima \(2\), Sin marca \(1\)\. ¿De cuál/);
+  assert.equal(store.commits.length, 0);
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche', marca: 'la serenisima' }), /Leche La Serenísima en Casa: −1, quedan 2 unidades/);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: -1, uses: 1, 'brands.la_serenisima.units': -1 } }]);
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche', marca: 'sin marca' }), /Leche en Casa: −1, queda/);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: -1, uses: 1 } }]);
+  await assert.rejects(run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche', marca: 'Sancor' }), /no tiene la marca "Sancor"\. Hay: La Serenísima \(1\)/);
+  // Queda una sola opción: no pregunta.
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', producto: 'leche' }), /Leche La Serenísima en Casa: −1, se terminó/);
+});
+
+test('descontar_uso: con el código de una marca que está en 0, sale de lo que hay', async () => {
+  const store = fakeStore('yo', withBrands());
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', codigo_de_barras: '7791111111111' }), /Leche en Casa: −1/);
+  assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: -1, uses: 1 } }]);
+  assert.match(await run(store, 'descontar_uso', { alacena: 'Casa', codigo_de_barras: '7790742000017', cantidad: 5 }), /Leche La Serenísima en Casa: −2 \(había 2 unidades de La Serenísima, descontaste esas\), se terminó/);
+});

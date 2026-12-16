@@ -444,6 +444,69 @@ h1, h2, .big { font-family: var(--serif); font-weight: 400; letter-spacing: -0.0
 .units { min-width: 28px; text-align: center; font-size: 1.2rem; }
 .row:has(.dot.out) .units { color: var(--out-text); }
 
+/* Marcas: la fila del tipo ("Leche") se amplía y abajo aparece cuántas hay de cada marca. */
+.expand {
+  width: 30px;
+  height: 30px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.expand .si { width: 18px; height: 18px; transition: transform 0.15s; }
+.expand[aria-expanded='true'] { background: var(--soft); color: var(--accent-text); }
+.expand[aria-expanded='true'] .si { transform: rotate(180deg); }
+.item { border-top: 1px solid var(--line); }
+.rows > .item:first-child { border-top: 0; }
+.item > .row { border-top: 0; }
+.brand-lines {
+  margin: -6px 10px 10px 35px;
+  padding: 4px 0 4px 14px;
+  border-left: 2px solid var(--accent-soft);
+  display: flex;
+  flex-direction: column;
+}
+.brand-line { display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.brand-name { flex: 1; min-width: 0; font-size: 0.92rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brand-name.none { color: var(--muted); font-weight: 500; }
+.brand-line.zero .brand-name, .brand-line.zero .brand-units { color: var(--muted); font-weight: 500; }
+.brand-units { min-width: 24px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mini {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.mini.plus { background: var(--accent-soft); color: var(--accent-text); }
+.mini:disabled { opacity: 0.35; }
+.mini:active:not(:disabled) { filter: brightness(0.94); }
+.other-brand { align-self: flex-start; margin-top: 2px; padding: 8px 0; border: 0; background: transparent; color: var(--accent-text); font-size: 0.86rem; font-weight: 700; }
+
+/* "¿De cuál?": elegir la marca al usar a mano. */
+.brand-choice { width: 100%; border: 0; border-top: 1px solid var(--line); background: transparent; color: inherit; text-align: left; }
+.brand-choice:first-child { border-top: 0; }
+.brand-choice.none .row-name { color: var(--muted); font-weight: 500; }
+
+/* Ficha del producto: cuántas hay de cada marca. */
+.product-brands { display: flex; flex-direction: column; gap: 14px; }
+.product-brands:empty { display: none; }
+.brand-label { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.brand-label strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.remove-brand { width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); flex: none; }
+.add-brand { align-self: flex-start; margin: -4px 0 0; padding: 4px 0; border: 0; background: transparent; color: var(--accent-text); font-size: 0.9rem; font-weight: 700; }
+
 .empty { padding: 30px 16px; text-align: center; color: var(--muted); line-height: 1.5; }
 .empty strong { display: block; color: var(--text); font-family: var(--serif); font-weight: 400; font-size: 1.3rem; margin-bottom: 4px; }
 .empty .button { margin-top: 14px; }
@@ -655,6 +718,7 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .stepper output, .stepper .n { min-width: 28px; text-align: center; font-size: 1.15rem; }
 .codes { display: flex; flex-wrap: wrap; gap: 6px; }
 .code { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--card); font-size: 0.85rem; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.code small { color: var(--muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0; }
 .code button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
 
 /* ---------- Alacenas ---------- */

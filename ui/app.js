@@ -3,7 +3,8 @@ import {
   CATEGORIES, DEFAULT_MIN, checkInvite, cleanBarcode, cleanName, elsewhereProducts, favoritesOf, filterItems, findByBarcode, findSame,
   formatDay, formatMoney, formatTime, groupByCategory, inviteMessage, isShared, itemsOf, lastPrice, lineCost, listLines, listSuggestions,
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
-  statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions,
+  statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions, NO_BRAND, brandFromOpenFoodFacts, brandKey, brandName,
+  brandOfCode, brandsOf, cleanBrand, hasBrands, useChoices,
 } from './pantry.js';
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, openUrl } from './updates.js';
 
@@ -80,6 +81,8 @@ let pantryId = load(KEYS.pantry);
 let filter = 'all';
 let query = '';
 const closed = new Set(load(KEYS.closed) ?? []);
+/** Los productos ampliados en la Alacena (con el detalle por marca). */
+const expanded = new Set();
 let creatingFirstPantry = false;
 
 const pantries = () => sortPantries(data.pantries);
@@ -203,17 +206,52 @@ $('#toast-undo').addEventListener('click', async () => {
   await action?.();
 });
 
-/** Suma o resta una unidad, con aviso y "Deshacer". Devuelve el cambio (o null si no cambió). */
-async function change(pantry, productId, delta, { toast = true } = {}) {
+/**
+ * De qué marca: si el producto tiene stock de más de una (o de una marca y algo sin marca), lo pregunta. Devuelve
+ * { key, name } (key null = sin marca), o undefined si cierra sin elegir.
+ */
+function askBrand(product, { title = '¿De cuál?', verb = 'usaste' } = {}) {
+  const choices = useChoices(product);
+  if (choices.length <= 1) return Promise.resolve(choices[0] ? { key: choices[0].key, name: choices[0].name } : { key: null, name: NO_BRAND });
+  return new Promise((resolve) => {
+    const dialog = $('#brand-dialog');
+    let answer;
+    $('#brand-title').textContent = title;
+    $('#brand-sub').textContent = `${product.name}: ¿cuál ${verb}?`;
+    $('#brand-choices').replaceChildren(...choices.map((choice) => el('button', {
+      type: 'button',
+      class: `row brand-choice${choice.key ? '' : ' none'}`,
+      onclick: () => { answer = { key: choice.key, name: choice.name }; dialog.close(); },
+    }, el('span', { class: 'row-main' },
+      el('span', { class: 'row-name' }, choice.name),
+      el('span', { class: 'row-sub' }, leftText(choice.units))),
+    el('span', { class: 'round', 'aria-hidden': 'true' }, '−'))));
+    dialog.addEventListener('close', () => resolve(answer), { once: true });
+    openDialog(dialog);
+  });
+}
+
+/** "Leche La Serenísima" (sin marca, solo el producto). */
+const withBrand = (product, brand) => (brand?.key ? `${product.name} ${brand.name}` : product.name);
+
+/**
+ * Suma o resta una unidad, con aviso y "Deshacer". Devuelve el cambio (o null si no cambió). `brand`: { key, name }
+ * (key null = sin marca); sin decirla, al sumar va a sin marca y al restar se pregunta de cuál si hay varias.
+ */
+async function change(pantry, productId, delta, { toast = true, brand } = {}) {
   const product = productById(productId);
-  const result = await db.changeStock(pantry, productId, delta);
+  if (brand === undefined) {
+    brand = delta < 0 && product ? await askBrand(product) : null;
+    if (brand === undefined) return null;
+  }
+  const result = await db.changeStock(pantry, productId, delta, brand?.key ? brand : null);
   if (!result) {
     if (toast) showToast(`${product?.name ?? 'Eso'} ya está en 0.`);
     return null;
   }
   if (toast) {
     const sign = delta > 0 ? `+${delta}` : `−${-delta}`;
-    showToast(`${product.name} ${sign}, ${leftText(result.next.units)}`, () => db.restoreItem(result.previous));
+    showToast(`${withBrand(product, result.brand)} ${sign}, ${leftText(result.next.units)}`, () => db.restoreItem(result.previous));
   }
   return result;
 }
@@ -240,15 +278,53 @@ const unitsText = (units) => (units === 1 ? '1 unidad' : `${units} unidades`);
 function itemRow(item, pantry) {
   const { product, units, status } = item;
   const sub = status === 'out' ? 'Sin stock' : status === 'low' ? 'Queda poco' : unitsText(units);
-  return el('div', { class: 'row' },
+  const branded = hasBrands(product);
+  const open = branded && expanded.has(product.id);
+  const row = el('div', { class: 'row' },
     el('span', { class: `dot ${status}`, 'aria-hidden': 'true' }),
     el('button', { type: 'button', class: 'row-main', onclick: () => openProduct(product.id, pantry) },
       el('span', { class: 'row-name' }, product.name),
       el('span', { class: `row-sub ${status}` }, sub)),
+    branded ? el('button', {
+      type: 'button',
+      class: 'expand',
+      'aria-expanded': String(open),
+      'aria-label': `${open ? 'Ocultar' : 'Ver'} las marcas de ${product.name}`,
+      onclick: () => {
+        if (expanded.has(product.id)) expanded.delete(product.id); else expanded.add(product.id);
+        render();
+      },
+    }, icon('chevron')) : null,
     el('div', { class: 'counter' },
       el('button', { type: 'button', class: 'round', 'aria-label': `Usé ${product.name}`, onclick: () => change(pantry, product.id, -1) }, '−'),
       el('span', { class: 'units' }, String(units)),
       el('button', { type: 'button', class: 'round plus', 'aria-label': `Compré ${product.name}`, onclick: () => change(pantry, product.id, 1) }, '+')));
+  if (!open) return row;
+  return el('div', { class: 'item open' }, row, brandLines(product, pantry));
+}
+
+/** El detalle por marca de un producto ampliado: cada marca (y lo sin marca) con su − y su +, y "Otra marca". */
+function brandLines(product, pantry) {
+  const { brands, none } = brandsOf(product);
+  const line = (brand, units) => {
+    const label = brand.key ? withBrand(product, brand) : `${product.name} sin marca`;
+    return el('div', { class: `brand-line${units ? '' : ' zero'}` },
+      el('span', { class: `brand-name${brand.key ? '' : ' none'}` }, brand.name),
+      el('button', { type: 'button', class: 'mini', 'aria-label': `Usé ${label}`, disabled: !units, onclick: () => change(pantry, product.id, -1, { brand }) }, '−'),
+      el('span', { class: 'brand-units' }, String(units)),
+      el('button', { type: 'button', class: 'mini plus', 'aria-label': `Compré ${label}`, onclick: () => change(pantry, product.id, 1, { brand }) }, '+'));
+  };
+  return el('div', { class: 'brand-lines' },
+    brands.map((b) => line({ key: b.key, name: b.name }, b.units)),
+    none ? line({ key: null, name: NO_BRAND }, none) : null,
+    el('button', {
+      type: 'button',
+      class: 'other-brand',
+      onclick: async () => {
+        const name = cleanBrand(await askText('Otra marca', '', { placeholder: 'Ilolay', hint: `Suma 1 ${product.name} de esa marca.` }));
+        if (name && brandKey(name)) change(pantry, product.id, 1, { brand: { key: brandKey(name), name } });
+      },
+    }, '+ Otra marca'));
 }
 
 /** El botón grande de la lista del super: la que está en curso, o armar una con lo que falta. */
@@ -450,38 +526,45 @@ function clearMoveSearch() {
   $('#quick-search').value = '';
 }
 
-function logMove(productId, delta, note = '') {
-  const entry = moveLog.find((e) => e.product === productId);
+/** brand: { key, name } (key null = sin marca), o null. Cada producto y marca va en su renglón. */
+function logMove(productId, delta, note = '', brand = null) {
+  const key = brand?.key ?? null;
+  const entry = moveLog.find((e) => e.product === productId && (e.brand?.key ?? null) === key);
   if (entry) {
     entry.delta += delta;
     entry.note = note || entry.note;
     if (!entry.delta) moveLog.splice(moveLog.indexOf(entry), 1);
   } else if (delta) {
-    moveLog.unshift({ product: productId, delta, note });
+    moveLog.unshift({ product: productId, delta, note, brand: key ? brand : null });
   }
 }
 
-/** Usar o comprar una unidad. */
-async function moveOne(productId) {
+/** Usar o comprar una unidad. `brand` como en change(): sin decirla, al usar se pregunta si hay varias. */
+async function moveOne(productId, brand) {
   const delta = moveMode === 'use' ? -1 : 1;
-  const result = await change(movePantry, productId, delta);
+  const result = await change(movePantry, productId, delta, { brand });
   if (!result) return null;
   const note = moveMode === 'use' && statusOf(result.next.units, result.next.min) !== 'ok'
     ? (result.next.units === 0 ? 'Se terminó: va a la lista del super.' : 'Queda poco: va a la lista del super.')
     : '';
-  logMove(productId, delta, note);
+  logMove(productId, delta, note, result.brand);
   renderMoves();
   return result;
 }
 
-/** Mantener apretado en "Usé": se terminó (queda en 0). */
+/** Mantener apretado en "Usé": se terminó (si tiene varias marcas, la que se elija). */
 async function finishProduct(productId) {
-  const previous = productById(productId);
-  const units = previous?.units ?? 0;
-  if (!units) return;
-  await db.updateItem(movePantry, productId, { units: 0, uses: (previous.uses ?? 0) + 1 });
-  logMove(productId, -units, 'Se terminó: va a la lista del super.');
-  showToast(`${previous.name}: se terminó`, () => db.restoreItem(previous));
+  const product = productById(productId);
+  if (!product?.units) return;
+  const brand = await askBrand(product, { title: '¿Cuál se terminó?', verb: 'se terminó' });
+  if (!brand) return;
+  const left = brand.key ? brandsOf(product).brands.find((b) => b.key === brand.key)?.units ?? 0 : brandsOf(product).none;
+  const previous = await db.finishStock(movePantry, productId, brand.key);
+  if (!previous) return;
+  const after = productById(productId);
+  const note = after && after.units > 0 ? `${brand.name}: se terminó.` : 'Se terminó: va a la lista del super.';
+  logMove(productId, -left, note, brand);
+  showToast(`${withBrand(product, brand)}: se terminó`, () => db.restoreItem(previous));
   renderMoves();
 }
 
@@ -501,11 +584,17 @@ function longPress(node, onLong, onTap) {
   return node;
 }
 
-/** Comprar algo que hasta ahora estaba solo en otra alacena: se copia a esta con 1 unidad. */
+/**
+ * Comprar algo que hasta ahora estaba solo en otra alacena: se copia a esta con 1 unidad, con las marcas que se conocen
+ * (en 0) y, si se escaneó, la de ese código.
+ */
 async function buyFromElsewhere(other, barcode = null) {
   const barcodes = [...new Set([...(other.barcodes ?? []), ...(barcode ? [barcode] : [])])];
-  const id = await db.createItem(movePantry, { name: other.name, category: other.category ?? '', barcodes, units: 1, min: other.min ?? DEFAULT_MIN });
-  logMove(id, 1, `Nuevo en ${pantryById(movePantry)?.name}.`);
+  const brands = Object.fromEntries(Object.entries(other.brands ?? {}).map(([key, b]) => [key, { name: b.name ?? key, units: 0, codes: b.codes ?? [] }]));
+  const key = barcode ? brandOfCode(other, barcode) : null;
+  if (key) brands[key].units = 1;
+  const id = await db.createItem(movePantry, { name: other.name, category: other.category ?? '', barcodes, units: 1, min: other.min ?? DEFAULT_MIN, brands });
+  logMove(id, 1, `Nuevo en ${pantryById(movePantry)?.name}.`, key ? { key, name: brands[key].name } : null);
   renderMoves();
   return id;
 }
@@ -600,19 +689,20 @@ $('#quick-more').addEventListener('click', () => {
   openMove('buy');
 });
 
-/** Lo cargado en esta vuelta, con − y + para corregir. */
-function logRow({ product, delta, note }) {
+/** Lo cargado en esta vuelta, con − y + para corregir (en la misma marca). */
+function logRow({ product, delta, note, brand }) {
   const name = productById(product)?.name ?? '—';
   const sign = delta < 0 ? -1 : 1;
   const fix = async (more) => {
     const step = more ? sign : -sign;
-    const result = await change(movePantry, product, step, { toast: false });
-    if (result) logMove(product, step);
+    const result = await change(movePantry, product, step, { toast: false, brand });
+    if (result) logMove(product, step, '', brand);
     renderMove();
   };
   return el('div', { class: 'row' },
     el('div', { class: 'row-main' },
       el('span', { class: 'row-name' }, name),
+      brand ? el('span', { class: 'row-sub' }, brand.name) : null,
       note ? el('span', { class: 'log-note' }, note) : null),
     el('div', { class: 'stepper' },
       el('button', { type: 'button', 'aria-label': `Uno menos de ${name}`, onclick: () => fix(false) }, '−'),
@@ -726,12 +816,20 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /** Mientras se averigua qué es un código nuevo no se leen otros. */
 let lookingUp = false;
 
-/** Un código nuevo de algo que ya está en la alacena (otra marca): se guarda en ese producto y se usa o compra. */
-async function moveSame(product, code) {
-  await db.addBarcode(movePantry, product.id, code);
-  const result = await moveOne(product.id);
-  setScanHint(result ? `${product.name} ${moveMode === 'use' ? '−1' : '+1'}` : `${product.name} ya está en 0`);
+/** Lo que dice el aviso del escáner después de usar o comprar. */
+function scanned(product, result) {
+  setScanHint(result ? `${withBrand(product, result.brand)} ${moveMode === 'use' ? '−1' : '+1'}` : `${product.name} ya está en 0`);
   navigator.vibrate?.(40);
+}
+
+/**
+ * Un código nuevo de algo que ya está en la alacena: se guarda en ese producto (como de esa marca, si se sabe) y se usa
+ * o compra de esa marca.
+ */
+async function moveSame(product, code, brandText = '') {
+  const brand = db.brandRef(brandText);
+  await db.addBarcode(movePantry, product.id, code, brand);
+  scanned(product, await moveOne(product.id, brand ?? { key: null, name: NO_BRAND }));
 }
 
 /**
@@ -741,20 +839,21 @@ async function moveSame(product, code) {
 async function handleCode(code) {
   const product = findByBarcode(data, code, movePantry);
   if (product) {
-    const result = await moveOne(product.id);
-    setScanHint(result ? `${product.name} ${moveMode === 'use' ? '−1' : '+1'}` : `${product.name} ya está en 0`);
-    navigator.vibrate?.(40);
+    // Escaneado: de la marca de ese código (sin preguntar), o sin marca.
+    const key = brandOfCode(product, code);
+    scanned(product, await moveOne(product.id, { key, name: brandName(product, key) }));
     return;
   }
   // Lo conoce otra alacena: al comprar, se suma a esta; al usar, no hay de dónde descontar.
   const other = findByBarcode(data, code, movePantry, { anywhere: true });
   if (other) {
     const same = findSame(data, other.name, movePantry);
+    const key = brandOfCode(other, code);
     if (same) {
-      await moveSame(same, code);
+      await moveSame(same, code, key ? brandName(other, key) : '');
     } else if (moveMode === 'buy') {
-      await buyFromElsewhere(other);
-      setScanHint(`${other.name} +1`);
+      await buyFromElsewhere(other, code);
+      setScanHint(`${withBrand(other, key ? { key, name: brandName(other, key) } : null)} +1`);
       navigator.vibrate?.(40);
     } else {
       setScanHint(`${other.name} no está en ${pantryById(movePantry)?.name}`);
@@ -780,28 +879,31 @@ async function handleCode(code) {
     return;
   }
   clearMoveSearch();
-  const same = found && findSame(data, found, movePantry);
+  const same = found?.name && findSame(data, found.name, movePantry);
   if (same) {
-    await moveSame(same, code);
+    await moveSame(same, code, found.brand);
     return;
   }
   await stopScan();
   if (moveMode === 'buy') {
-    const type = found && typeOf(found);
-    newProduct({ pantry: movePantry, name: type?.name ?? found ?? '', category: type?.category ?? '', barcode: code, units: 1, fromMove: true });
+    const type = found?.name && typeOf(found.name);
+    newProduct({ pantry: movePantry, name: type?.name ?? found?.name ?? '', category: type?.category ?? '', barcode: code, brand: found?.brand ?? '', units: 1, fromMove: true });
   } else {
     pickProductFor(code);
   }
 }
 
-/** Nombre del producto según Open Food Facts, o null. */
+/** Qué es según Open Food Facts: { name, brand } (brand puede ser ''), o null. */
 async function lookupName(code) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
     const fields = 'product_name,product_name_es,generic_name,generic_name_es,brands,quantity';
     const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${fields}`, { signal: controller.signal });
-    return response.ok ? nameFromOpenFoodFacts(await response.json()) : null;
+    if (!response.ok) return null;
+    const json = await response.json();
+    const name = nameFromOpenFoodFacts(json);
+    return name ? { name, brand: brandFromOpenFoodFacts(json) } : null;
   } catch {
     return null;
   } finally {
@@ -835,10 +937,36 @@ function pickProductFor(code) {
 
 // ---------- Ficha de producto ----------
 
-let editing = null; // { productId | null, pantry, barcode, fromMove, units, min, category }
+// units: las que no tienen marca; brands: [{ key, name, units }]; removed: claves de marcas que se sacaron.
+let editing = null; // { productId | null, pantry, barcode, fromMove, units, min, category, brands, removed }
+
+const editingTotal = () => editing.units + editing.brands.reduce((sum, b) => sum + b.units, 0);
 
 function renderProductForm() {
   $('#product-units').textContent = String(editing.units);
+  const branded = editing.brands.length > 0;
+  const pantryName = pantryById(editing.pantry)?.name ?? '';
+  $('#product-units-label').textContent = branded ? NO_BRAND : 'Unidades';
+  $('#product-pantry-hint').textContent = branded ? `En ${pantryName}: ${unitsText(editingTotal())} en total.` : `En ${pantryName}.`;
+  $('#product-brands').replaceChildren(...editing.brands.map((brand) => el('div', { class: 'stepper-row brand-row' },
+    el('div', { class: 'brand-label' },
+      el('strong', {}, brand.name),
+      el('button', {
+        type: 'button',
+        class: 'remove-brand',
+        'aria-label': `Quitar la marca ${brand.name}`,
+        onclick: () => {
+          // Sus unidades quedan sin marca.
+          editing.units += brand.units;
+          editing.brands = editing.brands.filter((b) => b !== brand);
+          if (productById(editing.productId)?.brands?.[brand.key]) editing.removed.push(brand.key);
+          renderProductForm();
+        },
+      }, '✕')),
+    el('div', { class: 'stepper' },
+      el('button', { type: 'button', 'aria-label': `Una menos de ${brand.name}`, onclick: () => { brand.units = Math.max(0, brand.units - 1); renderProductForm(); } }, '−'),
+      el('output', {}, String(brand.units)),
+      el('button', { type: 'button', 'aria-label': `Una más de ${brand.name}`, onclick: () => { brand.units = Math.min(999, brand.units + 1); renderProductForm(); } }, '+')))));
   $('#product-min').textContent = String(editing.min);
   $('#product-categories').replaceChildren(...CATEGORIES.map((category) => el('button', {
     type: 'button',
@@ -850,28 +978,40 @@ function renderProductForm() {
   const product = editing.productId ? productById(editing.productId) : null;
   const codes = product ? product.barcodes ?? [] : editing.barcode ? [editing.barcode] : [];
   $('#product-codes-field').hidden = !codes.length;
-  $('#product-codes').replaceChildren(...codes.map((code) => el('span', { class: 'code' }, code,
+  const brandOf = (code) => {
+    const key = product ? brandOfCode(product, code) : null;
+    const brand = key && editing.brands.find((b) => b.key === key);
+    return brand ? el('small', {}, brand.name) : null;
+  };
+  $('#product-codes').replaceChildren(...codes.map((code) => el('span', { class: 'code' }, code, brandOf(code),
     product ? el('button', { type: 'button', 'aria-label': `Quitar el código ${code}`, onclick: async () => { await db.removeBarcode(product.pantry, product.id, code); renderProductForm(); } }, '✕') : null)));
 }
 
 function openProduct(productId, pantry) {
   const product = productById(productId);
-  editing = { productId, pantry, units: product.units ?? 0, min: product.min ?? DEFAULT_MIN, category: product.category ?? '' };
+  const { brands, none } = brandsOf(product);
+  editing = {
+    productId, pantry, units: none, min: product.min ?? DEFAULT_MIN, category: product.category ?? '',
+    brands: brands.map(({ key, name, units }) => ({ key, name, units })), removed: [],
+  };
   $('#product-dialog h2').textContent = 'Producto';
   $('#product-name').value = product.name;
-  $('#product-pantry-hint').textContent = `En ${pantryById(pantry)?.name ?? ''}.`;
   $('#product-error').textContent = '';
   $('#product-danger').hidden = false;
   renderProductForm();
   openDialog($('#product-dialog'));
 }
 
-function newProduct({ pantry, name = '', category = '', barcode = null, units = 1, fromMove = false }) {
-  editing = { productId: null, pantry, barcode, fromMove, units, min: DEFAULT_MIN, category };
+/** Producto nuevo. Con `brand` (por ejemplo, la que dice Open Food Facts), las unidades van a esa marca. */
+function newProduct({ pantry, name = '', category = '', barcode = null, brand = '', units = 1, fromMove = false }) {
+  const ref = db.brandRef(brand);
+  editing = {
+    productId: null, pantry, barcode, fromMove, units: ref ? 0 : units, min: DEFAULT_MIN, category,
+    brands: ref ? [{ ...ref, units }] : [], removed: [],
+  };
   $('#product-dialog h2').textContent = 'Producto nuevo';
   $('#product-name').value = name;
   $('#product-name').placeholder = 'Yerba 1 kg';
-  $('#product-pantry-hint').textContent = `En ${pantryById(pantry)?.name ?? ''}.`;
   $('#product-error').textContent = '';
   $('#product-danger').hidden = true;
   renderProductForm();
@@ -889,6 +1029,24 @@ $('#product-dialog').querySelectorAll('.stepper').forEach((stepper) => {
   });
 });
 
+$('#product-add-brand').addEventListener('click', async () => {
+  const name = cleanBrand(await askText('Agregar marca', '', {
+    placeholder: 'La Serenísima',
+    hint: 'Después elegí cuántas hay de esa marca. Las demás quedan sin marca.',
+  }));
+  const key = brandKey(name);
+  if (!name || !key || !editing) return;
+  const existing = editing.brands.find((b) => b.key === key);
+  if (!existing) {
+    // Si hay sin marca, una pasa a esta marca; si no, empieza en 1.
+    const moved = editing.units > 0 ? 1 : 0;
+    editing.units -= moved;
+    editing.brands.push({ key, name, units: 1 });
+    editing.removed = editing.removed.filter((k) => k !== key);
+  }
+  renderProductForm();
+});
+
 $('#product-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const name = $('#product-name').value.trim();
@@ -903,34 +1061,45 @@ $('#product-form').addEventListener('submit', async (event) => {
     // Ponerle el nombre de otro producto de la alacena los une: unidades y códigos juntos.
     const twin = data.items.find((i) => i.pantry === current.pantry && i.id !== current.productId && normalize(i.name) === normalize(name));
     if (twin) {
-      for (const code of productById(current.productId).barcodes ?? []) await db.addBarcode(current.pantry, twin.id, code);
-      if (current.units) await db.changeStock(current.pantry, twin.id, current.units);
-      await db.deleteItem(current.pantry, current.productId);
+      // Pasa todo al otro como quedó en la ficha: unidades, marcas y códigos.
+      const from = productById(current.productId);
+      for (const code of from.barcodes ?? []) await db.addBarcode(current.pantry, twin.id, code);
+      await db.mergeItems(current.pantry, current.productId, twin.id, {
+        units: editingTotal(),
+        brands: current.brands.map((b) => ({ ...b, codes: from.brands?.[b.key]?.codes ?? [] })),
+      });
       $('#product-dialog').close();
       showToast(`Quedaron juntos en ${twin.name}`);
       renderMoves();
       return;
     }
-    await db.updateItem(current.pantry, current.productId, { name, category: current.category, units: current.units, min: current.min });
+    await db.saveProduct(current.pantry, current.productId, { name, category: current.category, min: current.min, none: current.units, brands: current.brands, removed: current.removed });
   } else {
+    const total = editingTotal();
+    const brand = current.brands.find((b) => b.units > 0) ?? current.brands[0] ?? null;
     // Con código, otra marca de algo que ya está suma ahí; escrito a mano, solo si se llama igual.
     const same = findSame(data, name, current.pantry);
     if (same && (current.barcode || normalize(same.name) === normalize(name))) {
-      if (current.barcode) await db.addBarcode(current.pantry, same.id, current.barcode);
-      if (current.units) await db.changeStock(current.pantry, same.id, current.units);
-      if (current.fromMove) {
-        if (current.units) logMove(same.id, current.units);
-        clearMoveSearch();
+      if (current.barcode) await db.addBarcode(current.pantry, same.id, current.barcode, brand);
+      for (const part of [{ key: null, name: NO_BRAND, units: current.units }, ...current.brands]) {
+        if (!part.units) continue;
+        await db.changeStock(current.pantry, same.id, part.units, part.key ? part : null);
+        if (current.fromMove) logMove(same.id, part.units, '', part.key ? part : null);
       }
+      if (current.fromMove) clearMoveSearch();
       $('#product-dialog').close();
-      showToast(`${same.name}: +${current.units}`);
+      showToast(`${same.name}: +${total}`);
       renderMoves();
       return;
     }
     const barcodes = current.barcode ? [current.barcode] : [];
-    const id = await db.createItem(current.pantry, { name, category: current.category, barcodes, units: current.units, min: current.min });
+    const brands = Object.fromEntries(current.brands.map((b) => [b.key, {
+      name: b.name, units: b.units, codes: current.barcode && b === brand ? [current.barcode] : [],
+    }]));
+    const id = await db.createItem(current.pantry, { name, category: current.category, barcodes, units: total, min: current.min, brands });
     if (current.fromMove) {
       if (current.units) logMove(id, current.units);
+      for (const b of current.brands) if (b.units) logMove(id, b.units, '', b);
       clearMoveSearch();
     }
   }

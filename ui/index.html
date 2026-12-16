@@ -109,6 +109,21 @@
     </div>
   </dialog>
 
+  <!-- Usar a mano algo que tiene varias marcas: de cuál -->
+  <dialog id="brand-dialog" class="bottom-sheet">
+    <div class="grabber" aria-hidden="true"></div>
+    <header class="sheet-header">
+      <div>
+        <h2 id="brand-title">¿De cuál?</h2>
+        <p id="brand-sub" class="hint"></p>
+      </div>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <div id="brand-choices" class="rows card flat"></div>
+    </div>
+  </dialog>
+
   <!-- Cargar varios: escáner, buscador y lo cargado -->
   <dialog id="move-dialog" class="sheet move">
     <header class="sheet-header">
@@ -202,13 +217,15 @@
       </div>
       <div class="card steppers">
         <div class="stepper-row">
-          <div><strong>Unidades</strong><p class="hint" id="product-pantry-hint"></p></div>
+          <div><strong id="product-units-label">Unidades</strong><p class="hint" id="product-pantry-hint"></p></div>
           <div class="stepper" data-field="units">
             <button type="button" data-step="-1" aria-label="Una menos">−</button>
             <output id="product-units">0</output>
             <button type="button" data-step="1" aria-label="Una más">+</button>
           </div>
         </div>
+        <div id="product-brands" class="product-brands"></div>
+        <button id="product-add-brand" class="add-brand" type="button">+ Agregar marca</button>
         <div class="stepper-row">
           <div><strong>Avisar cuando queden</strong><p class="hint">Ahí aparece para la lista del super.</p></div>
           <div class="stepper" data-field="min">

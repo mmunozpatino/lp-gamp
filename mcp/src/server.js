@@ -16,7 +16,7 @@ import {
   authorizationServerMetadata, authorizeFinish, authorizePage, bearer, protectedResourceMetadata, register, token,
 } from './oauth.js';
 import { TOOLS, ToolError, runTool } from './tools.js';
-import { nameFromOpenFoodFacts } from '../../ui/pantry.js';
+import { brandFromOpenFoodFacts, nameFromOpenFoodFacts } from '../../ui/pantry.js';
 
 export const SERVER_VERSION = '1.0.0';
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -43,7 +43,7 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...cors, ...headers },
 });
 
-/** Nombre de un producto según Open Food Facts, o null (como la app). */
+/** Qué es un producto según Open Food Facts: { name, brand }, o null (como la app). */
 async function lookupOpenFoodFacts(code) {
   try {
     const fields = 'product_name,product_name_es,generic_name,generic_name_es,brands,quantity';
@@ -51,7 +51,10 @@ async function lookupOpenFoodFacts(code) {
       headers: { 'user-agent': 'LP Gamp MCP (github.com/mmunozpatino/lp-gamp)' },
       signal: AbortSignal.timeout(6000),
     });
-    return response.ok ? nameFromOpenFoodFacts(await response.json()) : null;
+    if (!response.ok) return null;
+    const json = await response.json();
+    const name = nameFromOpenFoodFacts(json);
+    return name ? { name, brand: brandFromOpenFoodFacts(json) } : null;
   } catch {
     return null;
   }

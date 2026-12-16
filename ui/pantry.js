@@ -4,10 +4,11 @@
 // - pantries: { id, name, owner, members: [uid], people: { uid: { name, email } }, invites: [email], createdAt }
 //   Cada alacena se comparte por separado: la ven y la editan las personas de `members`. `invites` son los mails
 //   de Google invitados que todavía no aceptaron.
-// - items: { id, pantry, name, category, barcodes: [], units, min, uses, createdAt }
+// - items: { id, pantry, name, category, barcodes: [], units, min, uses, brands, createdAt }
 //   Un producto dentro de una alacena (en Firestore, pantries/<alacena>/items/<id>): cuántas unidades hay, desde
-//   cuántas avisar ("min") y cuántas veces se usó ("uses", de ahí salen los favoritos). El mismo producto en otra
-//   alacena es otro item; el código de barras se reconoce en todas.
+//   cuántas avisar ("min") y cuántas veces se usó ("uses", de ahí salen los favoritos). El producto es el tipo
+//   ("Leche"); `brands` dice cuántas hay de cada marca (ver "Marcas"). El mismo producto en otra alacena es otro item;
+//   el código de barras se reconoce en todas.
 
 export const CATEGORIES = [
   'Almacén', 'Infusiones', 'Lácteos', 'Bebidas', 'Desayuno', 'Conservas', 'Condimentos', 'Congelados',
@@ -49,11 +50,12 @@ export function itemsOf(data, pantryId) {
     .sort((a, b) => byName(a.product.name, b.product.name));
 }
 
-/** Busca por nombre (cada palabra, en cualquier orden), categoría o código de barras. */
+/** Busca por nombre (cada palabra, en cualquier orden), categoría, marca o código de barras. */
 export function matches(product, query) {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   if (!words.length) return true;
-  const text = normalize(`${product.name} ${product.category ?? ''}`);
+  const brands = Object.values(product.brands ?? {}).map((b) => b?.name ?? '').join(' ');
+  const text = normalize(`${product.name} ${product.category ?? ''} ${brands}`);
   const codes = product.barcodes ?? [];
   return words.every((word) => text.includes(word) || codes.some((code) => code.includes(word)));
 }
@@ -236,6 +238,119 @@ export function nameFromOpenFoodFacts(json) {
   if (brand && !normalize(name).includes(normalize(brand))) parts.push(brand);
   if (quantity && !normalize(name).includes(normalize(quantity))) parts.push(quantity);
   return cleanName(parts.join(' '));
+}
+
+/** La marca según Open Food Facts (la primera de `brands`), o '' si no la dice. */
+export function brandFromOpenFoodFacts(json) {
+  const product = json?.status === 1 || json?.product ? json.product : null;
+  return cleanBrand(String(product?.brands ?? '').split(',')[0]);
+}
+
+// ---------- Marcas ----------
+//
+// items.brands: { <clave>: { name, units, codes: [] } }. El producto es el tipo ("Leche") y `units` sigue siendo el
+// total; adentro, cuántas hay de cada marca y qué códigos de barras son de cada una. "Sin marca" no se guarda: es el
+// total menos lo que suman las marcas (los productos de antes de las marcas son todo "sin marca"). Usar y comprar
+// suman a la vez en `units` y en `brands.<clave>.units` (increment), así el total no se desfasa.
+
+export const NO_BRAND = 'Sin marca';
+
+/** Un nombre de marca prolijo: sin espacios de más y con la primera letra en mayúscula. */
+export function cleanBrand(text) {
+  const brand = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  return brand ? brand[0].toLocaleUpperCase('es') + brand.slice(1) : '';
+}
+
+/** La clave de una marca en `brands`: sin tildes, mayúsculas ni signos ("La Serenísima" → "la_serenisima"). */
+export function brandKey(name) {
+  return normalize(name).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+}
+
+/** Si el producto tiene alguna marca anotada (aunque esté en 0). */
+export const hasBrands = (product) => Object.keys(product?.brands ?? {}).length > 0;
+
+/**
+ * El desglose por marca: { brands: [{ key, name, units, codes }], none } (`none`: las unidades sin marca), las marcas
+ * de la que más hay a la que menos. Si las marcas suman más que el total (alguien descontó con una versión de la app
+ * de antes de las marcas, que solo baja el total), lo que sobra se saca de las que menos tienen.
+ */
+export function brandsOf(product) {
+  const total = clampUnits(product?.units);
+  const order = (a, b) => b.units - a.units || byName(a.name, b.name);
+  const brands = Object.entries(product?.brands ?? {})
+    .filter(([key, brand]) => key && brand && typeof brand === 'object')
+    .map(([key, brand]) => ({ key, name: cleanBrand(brand.name) || key, units: clampUnits(brand.units), codes: brand.codes ?? [] }))
+    .sort(order);
+  let extra = brands.reduce((sum, b) => sum + b.units, 0) - total;
+  for (let i = brands.length - 1; i >= 0 && extra > 0; i -= 1) {
+    const take = Math.min(extra, brands[i].units);
+    brands[i].units -= take;
+    extra -= take;
+  }
+  brands.sort(order);
+  return { brands, none: total - brands.reduce((sum, b) => sum + b.units, 0) };
+}
+
+/** Cuántas hay de una marca (null = sin marca). */
+export function brandUnits(product, key) {
+  const { brands, none } = brandsOf(product);
+  return key ? brands.find((b) => b.key === key)?.units ?? 0 : none;
+}
+
+/** El nombre de una marca del producto (null = "Sin marca"). */
+export const brandName = (product, key) => (key ? cleanBrand(product?.brands?.[key]?.name) || key : NO_BRAND);
+
+/** De qué marca es un código en ese producto: su clave, o null si no es de ninguna. */
+export function brandOfCode(product, code) {
+  const clean = cleanBarcode(code);
+  if (!clean) return null;
+  return Object.entries(product?.brands ?? {}).find(([, brand]) => (brand?.codes ?? []).includes(clean))?.[0] ?? null;
+}
+
+/**
+ * De dónde puede salir lo que se usa: las marcas con stock y, si hay, lo que no tiene marca:
+ * [{ key (null = sin marca), name, units }]. Con más de una opción, al usar a mano se pregunta de cuál.
+ */
+export function useChoices(product) {
+  const { brands, none } = brandsOf(product);
+  const choices = brands.filter((b) => b.units > 0).map(({ key, name, units }) => ({ key, name, units }));
+  if (none > 0) choices.push({ key: null, name: NO_BRAND, units: none });
+  return choices;
+}
+
+/**
+ * De qué marca se descuenta al usar `key` (null = sin marca): de esa si tiene; si no (por ejemplo, se escaneó una
+ * marca que figura en 0), de lo que no tiene marca y después de la marca con más unidades.
+ */
+export function useFrom(product, key = null) {
+  const { brands, none } = brandsOf(product);
+  if ((key ? brands.find((b) => b.key === key)?.units ?? 0 : none) > 0) return key;
+  if (none > 0) return null;
+  return brands.find((b) => b.units > 0)?.key ?? key;
+}
+
+/**
+ * El cambio de stock de una marca (null = sin marca) al usar (delta < 0) o comprar (delta > 0): el total y la marca se
+ * mueven juntos y nunca bajan de 0. Usar suma uno a "uses". { key, units, uses, unitsDelta, usesDelta, changed }; `key`
+ * es la marca que se tocó (al usar, la que dice useFrom).
+ */
+export function changeBrand(product, delta, key = null) {
+  const from = delta < 0 ? useFrom(product, key) : key;
+  const total = clampUnits(product?.units);
+  const unitsDelta = delta < 0 ? -Math.min(brandUnits(product, from), -delta) : Math.max(0, Math.floor(delta) || 0);
+  const used = delta < 0 && unitsDelta < 0 ? 1 : 0;
+  return {
+    key: from, units: total + unitsDelta, uses: clampUnits(product?.uses) + used, unitsDelta, usesDelta: used, changed: unitsDelta !== 0,
+  };
+}
+
+/** "Leche: 2 La Serenísima y 1 sin marca", o '' si no tiene marcas con stock. */
+export function brandsText(product) {
+  const { brands, none } = brandsOf(product);
+  const parts = brands.filter((b) => b.units > 0).map((b) => `${b.units} ${b.name}`);
+  if (!parts.length) return '';
+  if (none > 0) parts.push(`${none} sin marca`);
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}`;
 }
 
 // ---------- Tipos de producto: la marca no importa ----------
@@ -511,6 +626,7 @@ export function demoImport(saved, me, now = Date.now()) {
           units: Number(i.units) || 0,
           min: Number(i.min) || DEFAULT_MIN,
           uses: Number(i.uses) || 0,
+          brands: i.brands,
           createdAt: i.createdAt ?? now,
         }),
       })),

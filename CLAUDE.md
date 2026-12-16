@@ -30,10 +30,12 @@ en zigzag con `mask`). Sin rótulos en mayúsculas ni ` · ` en los textos. En A
   - `pantries/<id>`: `name`, `owner` (quien la creó), `members` (uids que la ven y la editan), `people` (nombre y mail
     de cada uno, para mostrarlos), `invites` (mails de Google invitados que todavía no aceptaron).
   - `pantries/<id>/items/<id>`: los productos de esa alacena: `name`, `category`, `barcodes`, `units`, `min` (avisar
-    cuando queden esa cantidad o menos; por defecto 0 = cuando se termina), `uses` (de ahí salen los favoritos).
-    El mismo producto en dos alacenas son dos items; un código de barras conocido en otra alacena se copia al comprar.
-  - Usar y comprar escriben sumas (`increment`), no el total, para no pisar lo que carga otra persona a la vez. Si
-    dos usan lo último a la vez y queda en negativo, el primero que lo ve lo vuelve a 0.
+    cuando queden esa cantidad o menos; por defecto 0 = cuando se termina), `uses` (de ahí salen los favoritos) y
+    `brands` (ver "Marcas"). El mismo producto en dos alacenas son dos items; un código de barras conocido en otra
+    alacena se copia al comprar.
+  - Usar y comprar escriben sumas (`increment`), no el total, para no pisar lo que carga otra persona a la vez (con
+    marca, el total y `brands.<clave>.units` en la misma escritura). Si dos usan lo último a la vez y queda en
+    negativo (el total o una marca), el primero que lo ve lo vuelve a 0.
   - `pantries/<id>/lists/<id>`: las listas del super: `createdAt`, `status` (`open` / `done`), `finishedAt`, `added`
     (si al terminar se sumó lo del carrito a la alacena) e `items`, un **mapa** de renglones (`name`, `product`, `qty`,
     `price` por unidad, `done`, `order`) para que dos personas marquen a la vez sin pisarse. Una lista en curso por alacena.
@@ -65,10 +67,23 @@ usuaria: nada de dos barras).
   el super marcar lo que va al carrito y anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
   la guardan con fecha y precios y llevan a Listas.
-- **La marca no importa** (decisión de la usuaria): dos leches de distintas marcas son "Leche". Un código desconocido
-  se busca en Open Food Facts; `typeOf` (lista `TYPES` de `ui/pantry.js`) dice qué es y `findSame` encuentra el
-  producto de la alacena: se guarda el código ahí y suma o resta sin preguntar. Si no hay de eso: al comprar, alta con
-  el tipo como nombre; al usar, elegir de qué producto es. Ponerle a un producto el nombre de otro los une.
+- **El producto es el tipo; adentro, las marcas** (decisión de la usuaria, 2026-12-15; antes la marca no importaba):
+  dos leches de distintas marcas son una fila "Leche" con el total, y al ampliarla (la flechita, solo si tiene alguna
+  marca) se ve cuántas hay de cada marca, cada una con su − y su +, y "+ Otra marca".
+  - Datos: `brands: { <clave>: { name, units, codes } }` en el item (clave = `brandKey(nombre)`, sin tildes ni signos).
+    `units` sigue siendo el total; "sin marca" no se guarda: es el total menos las marcas, así lo de antes es todo
+    "sin marca" sin migrar. Si las marcas suman más que el total (alguien descontó con una versión vieja), `brandsOf`
+    lo ajusta al mostrar. Lógica en la sección "Marcas" de `ui/pantry.js`.
+  - Un código desconocido se busca en Open Food Facts (nombre y marca); `typeOf` (lista `TYPES`) dice qué es y
+    `findSame` encuentra el producto de la alacena: se guarda el código ahí, como de esa marca, y suma o resta de esa
+    marca sin preguntar. Si no hay de eso: al comprar, alta con el tipo como nombre y la marca; al usar, elegir de qué
+    producto es. Ponerle a un producto el nombre de otro los une (con sus marcas).
+  - Escanear: suma o resta de la marca del código; si esa marca está en 0, sale de lo sin marca y después de la que
+    más hay (`useFrom`). A mano (el − de la fila, Usé, favoritos, "se terminó"): si hay stock de más de una marca (o
+    de una marca y algo sin marca), pregunta "¿De cuál?" (`#brand-dialog`, `useChoices`). El + a mano va a sin marca.
+  - En la ficha del producto: cuántas hay sin marca y de cada marca, "+ Agregar marca" y quitar una (sus unidades
+    pasan a sin marca). Los códigos muestran de qué marca son.
+  - La lista del super y los precios siguen por tipo; al sumar lo del carrito a la alacena va a sin marca.
 - Escáner: `@capacitor-mlkit/barcode-scanning` con `startScan` (la cámara va detrás de la página: clase `scanning` en
   `<html>` deja transparente lo necesario). El mismo código dentro de 1,8 s es la misma lectura.
 - Login en Android: `@capacitor-firebase/authentication` con `skipNativeAuth` (selector de cuentas de Android) y el
@@ -100,8 +115,11 @@ la página de login dice a qué sitio conecta.
 - En la app: Ajustes > "Conectar con asistentes de IA" abre `#agent-dialog`: la dirección (Copiar y Compartir) y la guía para Gemini, Claude u otro asistente. Se muestra cuando
   `AGENT_CONNECTOR_URL` (en `ui/app.js`) tiene la dirección del servidor publicado, terminada en `/mcp`.
 - Herramientas: `listar_alacenas`, `ver_stock` (filtros queda poco / sin stock), `buscar_producto`, `sumar_compra`,
-  `descontar_uso`, `ver_lista_del_super`, `agregar_a_la_lista`. Usan `ui/pantry.js` (la marca no importa:
-  `findSame`/`typeOf`) y escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0.
+  `descontar_uso`, `ver_lista_del_super`, `agregar_a_la_lista`. Usan `ui/pantry.js` (el producto es el tipo:
+  `findSame`/`typeOf`) y escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0. Marcas:
+  `ver_stock` y `buscar_producto` muestran el desglose; `sumar_compra` y `descontar_uso` aceptan `marca` (o "sin
+  marca"); con código, la marca del código. Sin marca, sumar va a sin marca y descontar, si hay stock de varias,
+  responde con las marcas para que el asistente pregunte.
 - No guarda nada: los tokens que recibe el asistente llevan cifrado (clave `SECRET`, solo en Cloudflare) el ID token y el
   token de sesión de Firebase. Cambiar `SECRET` desconecta a todos (tienen que volver a conectar).
 - La configuración de Firebase sale de `ui/firebase-config.js`: sin ella, el servidor no anda.
