@@ -3,6 +3,12 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.16 (2026-12-16)
+
+- Buscar en la alacena con la lupa flotante, y "Nueva lista" es un +
+
+  - En Alacena ya no está el buscador fijo: una lupa redonda abajo a la derecha abre la búsqueda arriba, lista para escribir. La cruz o "Atrás" la cierran y vuelve a verse todo. - En Listas, el botón para armar una lista nueva es un + redondo, del mismo tamaño que la lupa.
+
 ## 0.1.15 (2026-12-16)
 
 - Las novedades de todas las versiones quedan también en CHANGELOG.md
