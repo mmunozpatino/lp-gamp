@@ -3,6 +3,14 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.21 (2026-12-16)
+
+- La app busca versiones nuevas cada vez que volvés a ella (#16)
+
+  Antes buscaba al abrirla de cero y cada 6 horas; como Android deja la app abierta detrás, al volver casi nunca buscaba. Ahora busca cada vez que volvés a la app, con un mínimo de 2 minutos entre búsquedas. Si la ventana de versión nueva ya está abierta, no la abre de nuevo. Sin probar en el celular.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.20 (2026-12-16)
 
 - Lista del super: la cantidad con − y +, y el total de cada renglón (#14)
