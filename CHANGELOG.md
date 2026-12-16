@@ -3,6 +3,28 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.16 (2026-12-16)
+
+- Buscar en la alacena con la lupa flotante, y "Nueva lista" es un +
+
+  - En Alacena ya no está el buscador fijo: una lupa redonda abajo a la derecha abre la búsqueda arriba, lista para escribir. La cruz o "Atrás" la cierran y vuelve a verse todo. - En Listas, el botón para armar una lista nueva es un + redondo, del mismo tamaño que la lupa.
+
+## 0.1.15 (2026-12-16)
+
+- Las novedades de todas las versiones quedan también en CHANGELOG.md
+
+  Los cambios ahora pasan primero por revisión antes de salir en una versión nueva, y cada versión deja escritas sus novedades en el archivo CHANGELOG.md del repositorio.
+
+- Las personas de cada alacena se ven con su foto de Google
+
+  Arriba en Alacena, al compartir y en Ajustes aparece la foto de perfil de Google de cada persona. Si alguien no tiene foto, o no carga, se siguen viendo las iniciales. La foto se actualiza sola al entrar si cambió.
+
+## 0.1.14 (2026-12-16)
+
+- Barra de progreso al bajar una versión nueva
+
+  Al tocar "Actualizar ahora", una barra muestra cuánto se bajó (porcentaje y MB) y avisa cuando la versión está lista y comprobada. La ventana de la versión nueva también cambió: muestra la versión que tenés y la nueva, y las novedades en una lista prolija. La barra se ve también en Ajustes.
+
 ## 0.1.13 (2026-12-16)
 
 - Marcas: cada producto muestra cuántas hay de cada marca

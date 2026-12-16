@@ -24,6 +24,17 @@
 
         </activity>
 
+        <!-- Notificaciones push (Firebase Cloud Messaging): ícono chico, color y canal por defecto. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_gamp" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="actividad" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -42,4 +53,6 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- "Actualizar ahora": abre el cartel de Android para instalar el APK nuevo. Siempre pide confirmar. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Notificaciones (Android 13 o más): se pide recién al activarlas en Ajustes > Notificaciones. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

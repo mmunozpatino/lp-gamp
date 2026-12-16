@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Afuera: Firebase (login de Google y Firestore) y Open Food Facts (nombre de un código nuevo). -->
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' https://apis.google.com https://*.firebaseapp.com https://www.gstatic.com; connect-src 'self' https://world.openfoodfacts.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self'">
+        content="default-src 'self'; script-src 'self' https://apis.google.com https://*.firebaseapp.com https://www.gstatic.com; connect-src 'self' https://lp-gamp-mcp.ladypurple.workers.dev https://world.openfoodfacts.org https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self'">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#EFEDF3">
   <title>LP Gamp</title>
@@ -180,7 +180,14 @@
     <div class="sheet-body">
       <p id="build-date" class="date-line"></p>
       <div id="build-lines"></div>
-      <button id="build-add" class="dashed" type="button">+ Agregar algo más</button>
+      <h3 class="section-title">Sumar algo más</h3>
+      <div class="search-line">
+        <label class="search">
+          <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input id="build-search" type="search" placeholder="Buscar en la alacena" autocomplete="off" enterkeyhint="done">
+        </label>
+      </div>
+      <div id="build-results" class="rows build-results"></div>
     </div>
     <footer class="sheet-footer">
       <button id="build-create" class="button primary large" type="button"></button>
@@ -243,6 +250,7 @@
           </div>
         </div>
       </div>
+      <div id="product-list" class="card product-list" hidden></div>
       <div class="field" id="product-codes-field">
         <span>Códigos de barras</span>
         <div id="product-codes" class="codes"></div>
@@ -361,6 +369,14 @@
           <button type="button" data-theme="auto" role="radio">Como el celular</button>
         </div>
       </section>
+      <section class="card">
+        <p class="eyebrow">Notificaciones</p>
+        <h3>Avisos de tus alacenas</h3>
+        <p id="notify-summary" class="hint"></p>
+        <div class="button-row">
+          <button id="open-notify" class="button" type="button">Configurar notificaciones</button>
+        </div>
+      </section>
       <section id="agent-card" class="card" hidden>
         <p class="eyebrow">Asistente de IA</p>
         <h3>LP Gamp en Gemini o Claude</h3>
@@ -380,6 +396,40 @@
         </div>
         <div id="settings-news" class="news"></div>
       </section>
+    </div>
+  </dialog>
+
+  <!-- Ajustes > Notificaciones: activarlas en este celular, qué tipos y en qué alacenas -->
+  <dialog id="notify-dialog" class="sheet">
+    <header class="sheet-header">
+      <h2>Notificaciones</h2>
+      <button class="icon-button" data-close aria-label="Cerrar">✕</button>
+    </header>
+    <div class="sheet-body">
+      <section class="card">
+        <div class="switch-row">
+          <div class="switch-text">
+            <h3 id="notify-main-label">Recibir notificaciones</h3>
+            <p class="hint">Cuando te invitan a una alacena y cuando otra persona hace algo en una que compartís.</p>
+          </div>
+          <button id="notify-main" class="switch" type="button" role="switch" aria-checked="false" aria-labelledby="notify-main-label"></button>
+        </div>
+        <p id="notify-status" class="notify-status hint" aria-live="polite" hidden></p>
+        <ol id="notify-denied" class="steps" hidden>
+          <li>Abrí los <b>Ajustes</b> del celular.</li>
+          <li>Entrá a <b>Apps</b> &gt; <b>LP Gamp</b> &gt; <b>Notificaciones</b>.</li>
+          <li>Activá <b>Mostrar notificaciones</b> y volvé acá a activarlas.</li>
+        </ol>
+      </section>
+      <section class="card">
+        <p class="eyebrow">Qué avisar</p>
+        <div id="notify-types" class="switch-list"></div>
+      </section>
+      <section class="card">
+        <p class="eyebrow">En qué alacenas</p>
+        <div id="notify-pantries" class="switch-list"></div>
+      </section>
+      <p class="hint center notify-note">Nunca te avisa de lo que hacés vos. Si alguien carga muchas cosas seguidas, te llega un solo aviso, al ratito de que termina. El aviso dice quién, en qué alacena y qué producto, y pasa por Firebase (Google) para llegar al celular.</p>
     </div>
   </dialog>
 

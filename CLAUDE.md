@@ -63,6 +63,12 @@ usuaria: nada de dos barras).
 - Listas: arriba la en curso (si hay) y las anteriores por mes, cada mes un ticket con su total; cada una con el
   detalle, cuánto subió o bajó cada precio desde la vez anterior, Compartir y "Repetir esta lista". Sin lista en curso,
   un botón flotante "Nueva lista" arma una (`#build-dialog`, con lo que falta y cantidades); con una en curso, no.
+- **Sumar a la lista algo que todavía hay** (aunque tenga stock): en la ficha del producto, "Agregar a la lista del
+  super" (si ya está: cuántos, con − y +, y "Sacar de la lista"; se escribe al momento, sin "Guardar"), o mantener
+  apretado el producto en Alacena (con "Deshacer"). Si ya está en la lista (y no en el carrito), sube la cantidad; si
+  no hay lista en curso, la empieza con ese renglón (igual que `agregar_a_la_lista` del conector). Lo que está en la
+  lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista", "Sumar algo más" busca en toda la
+  alacena (o anota lo que no está). Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
 - La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
   el super marcar lo que va al carrito y anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
@@ -114,12 +120,14 @@ mismo login de Firebase que la app, y habla con Firestore con el token de esa pe
 la página de login dice a qué sitio conecta.
 - En la app: Ajustes > "Conectar con asistentes de IA" abre `#agent-dialog`: la dirección (Copiar y Compartir) y la guía para Gemini, Claude u otro asistente. Se muestra cuando
   `AGENT_CONNECTOR_URL` (en `ui/app.js`) tiene la dirección del servidor publicado, terminada en `/mcp`.
-- Herramientas: `listar_alacenas`, `ver_stock` (filtros queda poco / sin stock), `buscar_producto`, `sumar_compra`,
-  `descontar_uso`, `ver_lista_del_super`, `agregar_a_la_lista`. Usan `ui/pantry.js` (el producto es el tipo:
-  `findSame`/`typeOf`) y escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0. Marcas:
-  `ver_stock` y `buscar_producto` muestran el desglose; `sumar_compra` y `descontar_uso` aceptan `marca` (o "sin
-  marca"); con código, la marca del código. Sin marca, sumar va a sin marca y descontar, si hay stock de varias,
-  responde con las marcas para que el asistente pregunte.
+- Herramientas (nombres y parámetros en inglés, decisión de la usuaria 2026-12-16; descripciones, ejemplos y respuestas
+  en castellano): `list_pantries`, `get_stock` (`filter`: `all` / `low_stock` / `out_of_stock`), `search_product`,
+  `add_purchase`, `record_usage`, `get_shopping_list`, `add_to_shopping_list`. Parámetros: `pantry`, `product`,
+  `brand`, `barcode`, `quantity`, `query`. Usan `ui/pantry.js` (el producto es el tipo: `findSame`/`typeOf`) y
+  escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0. Marcas: `get_stock` y
+  `search_product` muestran el desglose; `add_purchase` y `record_usage` aceptan `brand` (o "sin marca"); con
+  código, la marca del código. Sin marca, sumar va a sin marca y descontar, si hay stock de varias, responde con las
+  marcas para que el asistente pregunte.
 - No guarda nada: los tokens que recibe el asistente llevan cifrado (clave `SECRET`, solo en Cloudflare) el ID token y el
   token de sesión de Firebase. Cambiar `SECRET` desconecta a todos (tienen que volver a conectar).
 - La configuración de Firebase sale de `ui/firebase-config.js`: sin ella, el servidor no anda.
@@ -158,6 +166,45 @@ Lo que pide Gemini (docs de Google "Connected Apps", revisado 2026-12-15) y cóm
   interés): política de privacidad y términos (URLs https), ícono 512×512, verificar el dominio con
   `/.well-known/google-connected-apps`, cuenta de prueba y revisión de Google. Una vez publicado, el esquema queda
   fijo: cambiarlo pide una dirección nueva (`/mcp/v2`).
+
+## Notificaciones push (decisión de la usuaria, 2026-12-16: el Worker de Cloudflare, solo Android, con el producto)
+Avisan cuando te invitan a una alacena y lo que hacen las demás personas en una alacena compartida (compras, usos,
+lo que se terminó o quedó poco, listas del super, gente que entra o sale). Nunca lo que hace una misma.
+- **Lógica pura** en `ui/notify.js` (con tests): tipos, preferencias (`{ on, types, off }`), eventos, cómo se junta
+  una ráfaga (`summarize`: sumar y "Deshacer" se compensa) y el texto (`activityText`, `inviteText`). La usan la app y
+  el Worker.
+- **Avisar** (app y web, con cuenta): `ui/db.js` llama a `onActivity` al usar/comprar (`changeStock`, `finishStock`,
+  `createItem` con unidades, `restoreItem`), al empezar o terminar una lista, al invitar, aceptar, salir o sacar a
+  alguien. `ui/push.js` lo junta 2,5 s y lo manda a `POST /push/eventos` del Worker con el ID token de Firebase.
+  Solo si la alacena tiene más de una persona (o es una invitación). Quien sale avisa antes de salir (después ya no
+  puede leer la alacena).
+- **El Worker** (`mcp/src/push.js`): verifica el token (`accounts:lookup`), lee la alacena con el token de esa
+  persona (las reglas deciden; sin cambios en `firestore.rules`) y que sea de `members`. Las invitaciones salen
+  enseguida al mail invitado (solo si está en `invites`; no se repite antes de 10 min). Lo demás espera en D1 y el cron
+  de cada minuto (`scheduled` en `src/worker.js`) manda una notificación por persona y alacena cuando pasó un minuto
+  sin nada nuevo (o cinco desde el primero), a cada celular de las demás personas según sus preferencias. Manda por
+  la API HTTP v1 de FCM con una cuenta de servicio (`FCM_SERVICE_ACCOUNT`, secreto). Los tokens que FCM dice que ya
+  no existen se borran. D1 guarda: `devices` (token, uid, mail, preferencias), `queue` y `invites_sent`; las tablas
+  se crean solas. Sin `DB`, `/push/*` responde 503 y el servidor MCP anda igual.
+- **Recibir** (solo la app de Android): Ajustes > Notificaciones (`#notify-dialog`): el interruptor general pide el
+  permiso de Android 13+ recién ahí y registra el celular (`POST /push/dispositivo` con el token de FCM y las
+  preferencias); si lo niega, muestra cómo darlo en los Ajustes del celular y se activa solo al volver. Qué tipos y en
+  qué alacenas se guarda por cuenta en el dispositivo (`lp-gamp:notificaciones:<uid>`) y en el servidor. Cerrar
+  sesión borra el celular del servidor. En la web y en modo de prueba se ven las opciones pero no se reciben.
+- Plugin `@capacitor-firebase/messaging`, usado con `registerPlugin('FirebaseMessaging')` (así no entra el SDK web de
+  mensajes en `ui/vendor/lib.js`). Canales `invitaciones` y `actividad`; ícono `ic_stat_gamp` y color en el manifiesto.
+  Tocar una notificación abre la alacena (o la invitación, arriba en Alacena).
+- Viaja por Google (FCM): el nombre de pila de quien lo hizo, el nombre de la alacena y los de los productos.
+- Lo que se hace con el asistente de IA (herramientas MCP) o con una versión vieja de la app todavía no avisa.
+
+Armarlo (una vez; lo hace la usuaria), desde `mcp/`:
+1. Base D1: `npx wrangler d1 create lp-gamp-push`, y pegar el `database_id` en el bloque `[[d1_databases]]` de
+   `wrangler.toml` (sacarle los `#`).
+2. Cuenta de servicio que solo manda notificaciones: Google Cloud Console (proyecto `lp-gamp`) > IAM y administración >
+   Cuentas de servicio > Crear, rol **Administrador de la API de Firebase Cloud Messaging**; en la cuenta, Claves >
+   Agregar clave > JSON. Cargarla: `Get-Content clave.json -Raw | npx wrangler secret put FCM_SERVICE_ACCOUNT` (PowerShell) y borrar el archivo.
+3. Que esté prendida la API "Firebase Cloud Messaging API" (V1) en el proyecto (Firebase > Configuración > Cloud Messaging).
+4. `npm run publicar`.
 
 ## Cómo se trabaja: PRs a `develop` (decisión de la usuaria, 2026-12-16)
 Cada push a `main` publica una versión, así que **nadie trabaja ni pushea directo a `main` ni a `develop`**. La

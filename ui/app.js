@@ -4,8 +4,10 @@ import {
   formatDay, formatMoney, formatTime, groupByCategory, inviteMessage, isShared, itemsOf, lastPrice, lineCost, listLines, listSuggestions,
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
   statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions, NO_BRAND, brandFromOpenFoodFacts, brandKey, brandName,
-  brandOfCode, brandsOf, cleanBrand, hasBrands, useChoices,
+  brandOfCode, brandsOf, cleanBrand, hasBrands, useChoices, addToListPlan, listCandidates, listLineOf, listedProducts,
 } from './pantry.js';
+import { NOTIFY_TYPES } from './notify.js';
+import * as push from './push.js';
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, megabytes, openUrl, parseReleaseNotes } from './updates.js';
 
 const KEYS = {
@@ -58,6 +60,7 @@ const ICONS = {
   addPerson: 'M15 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 8v6M16 11h6',
   people: 'M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1.5a4 4 0 0 0-3-3.9M15.5 4.1a3.5 3.5 0 0 1 0 6.8',
   share: 'M12 15V3M8 7l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
+  cart: 'M3 4h2.5l2.2 11h10.1L20 8H6.6M10 20h.01M17 20h.01',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
 };
 function icon(name) {
@@ -83,6 +86,8 @@ let query = '';
 const closed = new Set(load(KEYS.closed) ?? []);
 /** Los productos ampliados en la Alacena (con el detalle por marca). */
 const expanded = new Set();
+/** Los productos de la alacena elegida que están en la lista en curso: id -> renglón. */
+let listed = new Map();
 let creatingFirstPantry = false;
 
 const pantries = () => sortPantries(data.pantries);
@@ -288,6 +293,26 @@ async function change(pantry, productId, delta, { toast = true, brand } = {}) {
   return result;
 }
 
+/**
+ * Suma un producto a la lista del super de su alacena, tenga stock o no, con aviso y "Deshacer". Si ya está (y no en
+ * el carrito), una más; si no hay lista en curso, la empieza con ese renglón.
+ */
+async function addToList(product) {
+  const pantry = product.pantry;
+  const plan = addToListPlan(data, pantry, product);
+  if (plan.action === 'create') {
+    const id = await db.createList(pantry, [{ name: product.name, product: product.id, qty: 1 }]);
+    showToast(`Empezaste la lista del super con ${product.name}`, () => db.deleteList(pantry, id));
+  } else if (plan.action === 'more') {
+    const { list, line } = plan;
+    await db.bumpListLine(pantry, list.id, line.id, 1);
+    showToast(`${product.name} ya estaba en la lista: ahora ${line.qty + 1}`, () => db.bumpListLine(pantry, list.id, line.id, -1));
+  } else {
+    const id = await db.addListLine(pantry, plan.list.id, { name: product.name, product: product.id, qty: 1 });
+    showToast(`${product.name} está en la lista del super`, () => db.removeListLine(pantry, plan.list.id, id));
+  }
+}
+
 // ---------- Inicio ----------
 
 function renderFilters(summary) {
@@ -312,11 +337,17 @@ function itemRow(item, pantry) {
   const sub = status === 'out' ? 'Sin stock' : status === 'low' ? 'Queda poco' : unitsText(units);
   const branded = hasBrands(product);
   const open = branded && expanded.has(product.id);
+  const line = listed.get(product.id);
+  // Mantener apretado el nombre lo suma a la lista del super; el carrito avisa que ya está.
+  const main = longPress(el('button', { type: 'button', class: 'row-main' },
+    el('span', { class: 'row-name' }, product.name,
+      line ? el('span', { class: 'in-list', title: `En la lista del super: ${line.qty}` }, icon('cart')) : null),
+    el('span', { class: `row-sub ${status}` }, sub,
+      line ? el('span', { class: 'sr-only' }, `, en la lista del super (${line.qty})`) : null)),
+  () => addToList(product), () => openProduct(product.id, pantry));
   const row = el('div', { class: 'row' },
     el('span', { class: `dot ${status}`, 'aria-hidden': 'true' }),
-    el('button', { type: 'button', class: 'row-main', onclick: () => openProduct(product.id, pantry) },
-      el('span', { class: 'row-name' }, product.name),
-      el('span', { class: `row-sub ${status}` }, sub)),
+    main,
     branded ? el('button', {
       type: 'button',
       class: 'expand',
@@ -428,6 +459,7 @@ function render() {
 
   const items = itemsOf(data, pantryId);
   const summary = summaryOf(items);
+  listed = listedProducts(data, pantryId);
   renderFilters(summary);
   renderListBanner(summary);
   $('#list-dot').hidden = !openList(data, pantryId);
@@ -475,6 +507,7 @@ function render() {
   if ($('#quick-dialog').open) renderQuick();
   renderMoves();
   if ($('#build-dialog').open) renderBuild();
+  if ($('#product-dialog').open) renderProductList();
   if ($('#past-dialog').open) renderPast();
   if ($('#pantries-dialog').open) renderPantries();
   if ($('#pantry-dialog').open) renderPantry();
@@ -498,7 +531,7 @@ $('#open-search').addEventListener('click', openSearch);
 $('#close-search').addEventListener('click', () => searchBox.close());
 $('#pantry-button').addEventListener('click', () => { renderPantries(); openDialog($('#pantries-dialog')); });
 $('#people-button').addEventListener('click', () => openShare(pantryId));
-$('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); openDialog($('#settings-dialog')); });
+$('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); renderNotifySummary(); openDialog($('#settings-dialog')); });
 $('#open-use').addEventListener('click', () => openQuick('use'));
 $('#open-buy').addEventListener('click', () => openQuick('buy'));
 $('#add-product').addEventListener('click', () => newProduct({ pantry: pantryId, name: query.trim(), units: 1 }));
@@ -1035,6 +1068,46 @@ function renderProductForm() {
     product ? el('button', { type: 'button', 'aria-label': `Quitar el código ${code}`, onclick: async () => { await db.removeBarcode(product.pantry, product.id, code); renderProductForm(); } }, '✕') : null)));
 }
 
+/**
+ * En la ficha de un producto que ya está en la alacena: si está en la lista del super, cuántos y "Sacar"; si no,
+ * "Agregar a la lista". Esto se escribe al momento (no espera a "Guardar").
+ */
+function renderProductList() {
+  const box = $('#product-list');
+  const product = editing?.productId ? productById(editing.productId) : null;
+  box.hidden = !product;
+  if (!product) return;
+  const line = listLineOf(openList(data, product.pantry), product);
+  if (!line) {
+    box.replaceChildren(el('button', { type: 'button', class: 'add-to-list', onclick: () => addToList(product) },
+      icon('cart'), el('span', {}, 'Agregar a la lista del super')),
+    el('p', { class: 'hint' }, 'Aunque todavía tengas. También podés mantener apretado el producto en la alacena.'));
+    return;
+  }
+  const list = openList(data, product.pantry);
+  const step = (n) => {
+    if (line.qty + n < 1) return;
+    db.bumpListLine(product.pantry, list.id, line.id, n);
+  };
+  box.replaceChildren(el('div', { class: 'stepper-row in-list-row' },
+    el('div', { class: 'in-list-label' },
+      el('span', { class: 'in-list' }, icon('cart')),
+      el('div', {},
+        el('strong', {}, line.done ? 'En el carrito' : 'En la lista del super'),
+        el('button', {
+          type: 'button',
+          class: 'link-button',
+          onclick: async () => {
+            await db.removeListLine(product.pantry, list.id, line.id);
+            showToast(`${product.name} salió de la lista`, () => db.restoreListLine(product.pantry, list.id, line));
+          },
+        }, 'Sacar de la lista'))),
+    el('div', { class: 'stepper' },
+      el('button', { type: 'button', 'aria-label': `Una menos de ${product.name} en la lista`, disabled: line.qty <= 1, onclick: () => step(-1) }, '−'),
+      el('output', {}, String(line.qty)),
+      el('button', { type: 'button', 'aria-label': `Una más de ${product.name} en la lista`, onclick: () => step(1) }, '+'))));
+}
+
 function openProduct(productId, pantry) {
   const product = productById(productId);
   const { brands, none } = brandsOf(product);
@@ -1047,6 +1120,7 @@ function openProduct(productId, pantry) {
   $('#product-error').textContent = '';
   $('#product-danger').hidden = false;
   renderProductForm();
+  renderProductList();
   openDialog($('#product-dialog'));
 }
 
@@ -1058,6 +1132,7 @@ function newProduct({ pantry, name = '', category = '', barcode = null, brand = 
     brands: ref ? [{ ...ref, units }] : [], removed: [],
   };
   $('#product-dialog h2').textContent = 'Producto nuevo';
+  $('#product-list').hidden = true;
   $('#product-name').value = name;
   $('#product-name').placeholder = 'Yerba 1 kg';
   $('#product-error').textContent = '';
@@ -1408,12 +1483,14 @@ function openBuild() {
   build = {
     lines: [...out, ...low].map((i) => ({ key: i.product.id, name: i.product.name, product: i.product.id, qty: i.qty, on: true, status: i.status, units: i.units })),
   };
+  $('#build-search').value = '';
   renderBuild();
   openDialog($('#build-dialog'));
 }
 
 function buildRow(line) {
-  const sub = line.status === 'out' ? 'Sin stock' : line.status === 'low' ? `Queda${line.units === 1 ? '' : 'n'} ${line.units}` : 'Agregado a mano';
+  const sub = line.status === 'out' ? 'Sin stock' : line.status === 'low' ? `Queda${line.units === 1 ? '' : 'n'} ${line.units}`
+    : line.product ? (line.units ? unitsText(line.units) : 'Sin stock') : 'No está en la alacena';
   const step = (n) => { line.qty = Math.max(1, Math.min(99, line.qty + n)); renderBuild(); };
   return el('div', { class: `row build-line${line.on ? ' on' : ''}` },
     el('button', {
@@ -1433,12 +1510,13 @@ function renderBuild() {
   if (!build) return;
   $('#build-pantry').textContent = pantryById(pantryId)?.name ?? '';
   $('#build-date').textContent = formatDay(Date.now());
-  const groups = [['out', 'Sin stock'], ['low', 'Queda poco'], ['extra', 'Agregado a mano']]
+  const groups = [['out', 'Sin stock'], ['low', 'Queda poco'], ['extra', 'Además']]
     .map(([status, title]) => [title, build.lines.filter((l) => l.status === status)])
     .filter(([, lines]) => lines.length);
   $('#build-lines').replaceChildren(...(groups.length
     ? groups.flatMap(([title, lines]) => [el('h3', { class: 'section-title' }, title), el('div', { class: 'rows' }, lines.map(buildRow))])
-    : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Agregá lo que quieras comprar.')]));
+    : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Buscá abajo lo que quieras comprar.')]));
+  renderBuildResults();
   const count = build.lines.filter((l) => l.on).length;
   $('#build-create').textContent = count ? `Crear lista con ${count} ${count === 1 ? 'cosa' : 'cosas'}` : 'Crear lista';
   $('#build-create').disabled = !count;
@@ -1447,12 +1525,49 @@ function renderBuild() {
 /** El producto de la alacena que se llama así (para poder sumarlo al terminar), o null. */
 const productNamed = (name) => data.items.find((i) => i.pantry === pantryId && normalize(i.name) === normalize(name)) ?? null;
 
-$('#build-add').addEventListener('click', async () => {
-  const name = await askText('Agregar a la lista', '', { placeholder: 'Pan, tomates…' });
-  if (!name || !build) return;
-  const product = productNamed(name);
-  build.lines.push({ key: `extra${Date.now()}`, name: cleanName(name), product: product?.id ?? null, qty: 1, on: true, status: 'extra', units: 0 });
-  renderBuild();
+/**
+ * Lo que se busca al armar la lista: productos de la alacena (tengan stock o no) que todavía no están, y si no hay
+ * uno que se llame así, anotarlo tal cual.
+ */
+function renderBuildResults() {
+  const text = $('#build-search').value.trim();
+  const taken = build.lines.map((l) => l.product).filter(Boolean);
+  const found = listCandidates(data, pantryId, text, taken);
+  const add = (line) => {
+    const known = line.product && build.lines.find((l) => l.product === line.product);
+    if (known) known.on = true;
+    else build.lines.push({ key: `extra${Date.now()}`, qty: 1, on: true, status: 'extra', ...line });
+    $('#build-search').value = '';
+    renderBuild();
+  };
+  const exact = text && (productNamed(text) || build.lines.some((l) => normalize(l.name) === normalize(text)));
+  $('#build-results').replaceChildren(...[
+    ...found.map(({ product, units, status }) => el('button', {
+      type: 'button',
+      class: 'row build-result',
+      onclick: () => add({ name: product.name, product: product.id, units }),
+    },
+    el('span', { class: `dot ${status}`, 'aria-hidden': 'true' }),
+    el('span', { class: 'row-main' },
+      el('span', { class: 'row-name' }, product.name),
+      el('span', { class: `row-sub ${status}` }, status === 'out' ? 'Sin stock' : unitsText(units))),
+    el('span', { class: 'add-mark', 'aria-hidden': 'true' }, icon('plus')))),
+    text && !exact ? el('button', {
+      type: 'button',
+      class: 'row build-result',
+      onclick: () => add({ name: cleanName(text), product: null, units: 0 }),
+    },
+    el('span', { class: 'row-main' },
+      el('span', { class: 'row-name' }, `Anotar "${cleanName(text)}"`),
+      el('span', { class: 'row-sub' }, 'No está en la alacena')),
+    el('span', { class: 'add-mark', 'aria-hidden': 'true' }, icon('plus'))) : null].filter(Boolean));
+}
+
+$('#build-search').addEventListener('input', () => { if (build) renderBuildResults(); });
+$('#build-search').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  $('#build-results').querySelector('button')?.click();
 });
 
 $('#build-create').addEventListener('click', async () => {
@@ -1789,8 +1904,134 @@ $('#sign-out').addEventListener('click', async () => {
   const ok = await confirmAction('¿Cerrar sesión?', 'Tus alacenas quedan guardadas en tu cuenta de Google.', 'Cerrar sesión');
   if (!ok) return;
   $('#settings-dialog').close();
+  await push.forgetDevice();
   await db.signOutUser();
 });
+
+// ---------- Notificaciones ----------
+// Ajustes > Notificaciones: activarlas en este celular (recién ahí se pide el permiso de Android), qué tipos y en qué
+// alacenas. Lo que hace una se avisa siempre (si la alacena es compartida): ver push.js.
+
+function renderNotifySummary() {
+  const prefs = push.prefs();
+  $('#notify-summary').textContent = !push.canReceive()
+    ? (db.demoMode ? 'En modo de prueba no hay notificaciones.' : 'Llegan a la app de Android. Desde acá igual les avisás a las demás lo que hacés.')
+    : prefs.on ? 'Activadas en este celular.' : 'Apagadas en este celular.';
+}
+
+function switchRow(label, hint, checked, onToggle) {
+  const button = el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(checked), 'aria-label': label });
+  button.addEventListener('click', async () => {
+    const next = button.getAttribute('aria-checked') !== 'true';
+    button.setAttribute('aria-checked', String(next));
+    try {
+      await onToggle(next);
+    } catch (error) {
+      button.setAttribute('aria-checked', String(!next));
+      showToast(`No se pudo guardar: ${error.message ?? error}`);
+    }
+  });
+  return el('div', { class: 'switch-row' },
+    el('div', { class: 'switch-text' }, el('strong', {}, label), hint ? el('p', { class: 'hint' }, hint) : null),
+    button);
+}
+
+function sharedWith(pantry) {
+  const others = (pantry.members?.length ?? 1) - 1;
+  if (others > 0) return `La compartís con ${others === 1 ? 'una persona' : `${others} personas`}`;
+  return pantry.invites?.length ? 'Invitaste a alguien que todavía no entró' : 'Por ahora la ves solo vos';
+}
+
+function notifyStatus(text, kind = '') {
+  const status = $('#notify-status');
+  status.textContent = text;
+  status.className = `notify-status hint${kind ? ` ${kind}` : ''}`;
+  status.hidden = !text;
+}
+
+async function renderNotify() {
+  const prefs = push.prefs();
+  const main = $('#notify-main');
+  const permission = await push.permission().catch(() => 'unsupported');
+  main.disabled = permission === 'unsupported';
+  main.setAttribute('aria-checked', String(prefs.on && permission === 'granted'));
+  $('#notify-denied').hidden = true;
+  if (permission === 'unsupported') {
+    notifyStatus(db.demoMode ? 'En modo de prueba no hay notificaciones: probalas con tu cuenta.'
+      : 'Las notificaciones llegan a la app de Android: activalas desde el celular. Desde acá igual les avisás a las demás lo que hacés.');
+  } else if (prefs.on && permission !== 'granted') {
+    notifyStatus('Android no deja que LP Gamp muestre notificaciones. Para recibirlas:', 'warn');
+    $('#notify-denied').hidden = false;
+  } else {
+    notifyStatus('');
+  }
+  $('#notify-types').replaceChildren(...NOTIFY_TYPES.map((type) => switchRow(type.label, type.hint, prefs.types[type.key],
+    (on) => push.update({ types: { ...push.prefs().types, [type.key]: on } }))));
+  const list = pantries();
+  $('#notify-pantries').replaceChildren(...list.map((pantry) => switchRow(pantry.name,
+    sharedWith(pantry),
+    !prefs.off.includes(pantry.id),
+    (on) => {
+      const off = push.prefs().off.filter((id) => id !== pantry.id);
+      return push.update({ off: on ? off : [...off, pantry.id] });
+    })));
+  const dim = !(prefs.on && permission === 'granted');
+  $('#notify-types').classList.toggle('off', dim);
+  $('#notify-pantries').classList.toggle('off', dim);
+}
+
+$('#open-notify').addEventListener('click', () => {
+  renderNotify();
+  openDialog($('#notify-dialog'));
+});
+
+$('#notify-main').addEventListener('click', async () => {
+  const main = $('#notify-main');
+  const turnOn = main.getAttribute('aria-checked') !== 'true';
+  main.disabled = true;
+  try {
+    if (turnOn) {
+      notifyStatus('Activando…');
+      const result = await push.enable();
+      if (result === 'denied') {
+        await push.update({ on: true }); // queda pedida: al dar el permiso en Android, se activa sola al volver
+        await renderNotify();
+        return;
+      }
+      showToast('Notificaciones activadas.');
+    } else {
+      await push.disable();
+      showToast('Notificaciones apagadas en este celular.');
+    }
+    await renderNotify();
+  } catch (error) {
+    await renderNotify();
+    notifyStatus(`No se pudo: ${error.message ?? error}`, 'warn');
+  } finally {
+    main.disabled = !push.canReceive();
+    renderNotifySummary();
+  }
+});
+
+// Volver de los Ajustes de Android con el permiso dado: se activan solas.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !push.canReceive() || !push.waitingPermission()) return;
+  if ((await push.permission()) !== 'granted') return;
+  await push.enable().catch(() => {});
+  if ($('#notify-dialog').open) renderNotify();
+});
+
+/** Se tocó una notificación: abre la alacena (o la invitación, que se ve arriba de todo). */
+function openFromNotification({ tipo, alacena } = {}) {
+  for (const dialog of [...dialogStack].reverse()) dialog.close();
+  if (tipo === 'invitacion') {
+    showTab('pantry');
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (alacena && pantryById(alacena)) selectPantry(alacena);
+  showTab('pantry');
+}
 
 // ---------- Conectar un asistente de IA ----------
 
@@ -2063,6 +2304,7 @@ db.start(async (signedIn) => {
   $('#demo-banner').hidden = !user.demo;
   showView('app');
   showTab(tab);
+  push.start(openFromNotification).catch((error) => console.error('Notificaciones', error));
   if (!appStarted) {
     appStarted = true;
     (async () => {

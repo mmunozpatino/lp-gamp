@@ -97,6 +97,7 @@ jobs:
       - name: Commit en develop
         run: |
           git fetch origin develop
+          git checkout -- CHANGELOG.md
           git switch develop
           cp "$RUNNER_TEMP/CHANGELOG.md" CHANGELOG.md
           git diff --quiet -- CHANGELOG.md && exit 0

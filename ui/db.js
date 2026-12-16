@@ -18,6 +18,7 @@ import {
   DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, brandKey, brandOfCode, brandUnits, changeBrand, cleanBarcode, cleanBrand,
   cleanEmail, cleanName, demoImport, hasDemoData, outdatedPeople, personInfo, storageMode,
 } from './pantry.js';
+import { changeEvent } from './notify.js';
 
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[-.]/g, '').slice(0, 20);
 
@@ -55,6 +56,25 @@ export function subscribe(fn) {
 
 export const current = () => data;
 export const currentUser = () => me;
+
+// Lo que hace una en una alacena, para avisarles a las demás (ver push.js y notify.js). Solo con cuenta.
+const activityListeners = new Set();
+
+/** fn(pantryId, event, { now }) con cada cosa que hace esta persona. `now`: avisar ya (antes de salir de la alacena). */
+export function onActivity(fn) {
+  activityListeners.add(fn);
+  return () => activityListeners.delete(fn);
+}
+
+function activity(pantry, event, options = {}) {
+  if (demoMode || !event) return Promise.resolve();
+  return Promise.all([...activityListeners].map((fn) => Promise.resolve(fn(pantry, event, options)).catch(() => {})));
+}
+
+/** El ID token de Firebase de quien entró (para el servidor de notificaciones), o null. */
+export async function idToken() {
+  return demoMode || !auth?.currentUser ? null : auth.currentUser.getIdToken();
+}
 
 // Cambios de campos que no pisan lo que escribió otra persona: sumar, agregar o sacar de una lista, borrar.
 const inc = (n) => ({ __op: 'inc', n });
@@ -406,6 +426,7 @@ export async function invite(pantryId, email) {
   const clean = cleanEmail(email);
   if (!clean) return null;
   await write([{ type: 'update', pantry: pantryId, doc: { invites: union(clean) } }]);
+  activity(pantryId, { kind: 'invitacion', email: clean });
   return clean;
 }
 
@@ -414,14 +435,20 @@ export function cancelInvite(pantryId, email) {
 }
 
 /** Saca a alguien de la alacena (quien la creó), o se va uno mismo. */
-export function removeMember(pantryId, uid) {
-  return write([{ type: 'update', pantry: pantryId, doc: { members: remove(uid), [`people.${uid}`]: drop() } }]);
+export async function removeMember(pantryId, uid) {
+  const leaving = uid === me.uid;
+  const name = data.pantries.find((p) => p.id === pantryId)?.people?.[uid]?.name ?? '';
+  // Quien se va avisa antes: después ya no puede leer la alacena (y el servidor no le creería).
+  if (leaving) await Promise.race([activity(pantryId, { kind: 'persona', action: 'salio', name }, { now: true }), new Promise((r) => setTimeout(r, 3000))]);
+  await write([{ type: 'update', pantry: pantryId, doc: { members: remove(uid), [`people.${uid}`]: drop() } }]);
+  if (!leaving) activity(pantryId, { kind: 'persona', action: 'saco', name });
 }
 
 export const leavePantry = (pantryId) => removeMember(pantryId, me.uid);
 
-export function acceptInvite(pantryId) {
-  return write([{ type: 'update', pantry: pantryId, doc: { members: union(me.uid), invites: remove(me.email), [`people.${me.uid}`]: myInfo() } }]);
+export async function acceptInvite(pantryId) {
+  await write([{ type: 'update', pantry: pantryId, doc: { members: union(me.uid), invites: remove(me.email), [`people.${me.uid}`]: myInfo() } }]);
+  activity(pantryId, { kind: 'persona', action: 'entro', name: me.name });
 }
 
 export function declineInvite(pantryId) {
@@ -440,6 +467,7 @@ export async function createItem(pantry, { name, category = '', barcodes = [], u
   const doc = { pantry, name: cleanName(name), category, barcodes: codes, units, min, uses: 0, createdAt: Date.now() };
   if (brands && Object.keys(brands).length) doc.brands = brands;
   await write([{ type: 'set', pantry, item: id, doc }]);
+  if (units > 0) activity(pantry, changeEvent(null, doc));
   return id;
 }
 
@@ -486,8 +514,11 @@ export function deleteItem(pantry, id) {
 }
 
 /** Vuelve a poner un producto como estaba (para "Deshacer"). */
-export function restoreItem(previous) {
-  return write([{ type: 'set', pantry: previous.pantry, item: previous.id, doc: strip(previous) }]);
+export async function restoreItem(previous) {
+  const now = itemById(previous.pantry, previous.id);
+  await write([{ type: 'set', pantry: previous.pantry, item: previous.id, doc: strip(previous) }]);
+  // "Deshacer" de un − o un +: se avisa la vuelta (y se compensa con lo anterior). De un borrado, nada.
+  if (now) activity(previous.pantry, changeEvent(now, previous));
 }
 
 /**
@@ -511,6 +542,7 @@ export async function changeStock(pantry, id, delta, brand = null) {
     touched = { key, name };
   }
   await write([{ type: 'update', pantry, item: id, doc }]);
+  activity(pantry, changeEvent(previous, { ...previous, units }));
   return { previous: { ...previous }, next: { ...previous, units, uses }, brand: touched };
 }
 
@@ -522,6 +554,7 @@ export async function finishStock(pantry, id, key = null) {
   const doc = { units: inc(-left), uses: inc(1) };
   if (key) doc[`brands.${key}.units`] = inc(-left);
   await write([{ type: 'update', pantry, item: id, doc }]);
+  activity(pantry, changeEvent(previous, { ...previous, units: previous.units - left }));
   return { ...previous };
 }
 
@@ -574,13 +607,21 @@ export async function createList(pantry, lines) {
     items[newId()] = { name: cleanName(line.name), product: line.product ?? null, qty: Math.max(1, line.qty | 0), price: null, done: false, order: index };
   });
   await write([{ type: 'set', pantry, list: id, doc: { pantry, createdAt: Date.now(), createdBy: me.uid, status: 'open', items } }]);
+  activity(pantry, { kind: 'lista', action: 'empezo' });
   return id;
 }
 
-/** Agrega un renglón a una lista. */
-export function addListLine(pantry, list, { name, product = null, qty = 1 }) {
+/** Agrega un renglón a una lista. Devuelve su id. */
+export async function addListLine(pantry, list, { name, product = null, qty = 1 }) {
   const order = Date.now();
-  return write([{ type: 'update', pantry, list, doc: { [`items.${newId()}`]: { name: cleanName(name), product, qty: Math.max(1, qty | 0), price: null, done: false, order } } }]);
+  const id = newId();
+  await write([{ type: 'update', pantry, list, doc: { [`items.${id}`]: { name: cleanName(name), product, qty: Math.max(1, qty | 0), price: null, done: false, order } } }]);
+  return id;
+}
+
+/** Suma (o resta) a la cantidad de un renglón, sin pisar lo que sumó otra persona a la vez. */
+export function bumpListLine(pantry, list, line, n) {
+  return write([{ type: 'update', pantry, list, doc: { [`items.${line}.qty`]: inc(n) } }]);
 }
 
 /** Cambia un renglón: { done, price, qty }. Solo escribe esos campos, así dos personas no se pisan. */
@@ -590,13 +631,19 @@ export function updateListLine(pantry, list, line, changes) {
   return write([{ type: 'update', pantry, list, doc }]);
 }
 
+/** Vuelve a poner un renglón que se sacó, tal como estaba (para "Deshacer"). line = { id, name, product, qty, price, done, order }. */
+export function restoreListLine(pantry, list, { id, name, product = null, qty = 1, price = null, done = false, order = Date.now() }) {
+  return write([{ type: 'update', pantry, list, doc: { [`items.${id}`]: { name, product, qty, price, done, order } } }]);
+}
+
 export function removeListLine(pantry, list, line) {
   return write([{ type: 'update', pantry, list, doc: { [`items.${line}`]: drop() } }]);
 }
 
 /** Termina la lista (queda en las anteriores, con su fecha y precios). `added`: si se sumó lo comprado a la alacena. */
-export function finishList(pantry, list, added) {
-  return write([{ type: 'update', pantry, list, doc: { status: 'done', finishedAt: Date.now(), added: Boolean(added) } }]);
+export async function finishList(pantry, list, added) {
+  await write([{ type: 'update', pantry, list, doc: { status: 'done', finishedAt: Date.now(), added: Boolean(added) } }]);
+  activity(pantry, { kind: 'lista', action: 'termino', added: Boolean(added) });
 }
 
 export function deleteList(pantry, list) {

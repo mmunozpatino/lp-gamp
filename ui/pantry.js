@@ -562,6 +562,51 @@ export function listLines(list) {
     .sort((a, b) => a.order - b.order || byName(a.name, b.name));
 }
 
+/**
+ * El renglón de un producto en una lista (por su id o, si se anotó a mano, por el mismo nombre), o null. Si está dos
+ * veces, el que todavía no está en el carrito.
+ */
+export function listLineOf(list, product) {
+  if (!list || !product) return null;
+  const key = normalize(product.name);
+  const lines = listLines(list).filter((l) => (l.product ? l.product === product.id : normalize(l.name) === key));
+  return lines.find((l) => !l.done) ?? lines[0] ?? null;
+}
+
+/** Los productos de una alacena que están en su lista en curso: Map id del producto -> renglón. */
+export function listedProducts(data, pantryId) {
+  const list = openList(data, pantryId);
+  const listed = new Map();
+  if (!list) return listed;
+  for (const product of data.items.filter((i) => i.pantry === pantryId)) {
+    const line = listLineOf(list, product);
+    if (line) listed.set(product.id, line);
+  }
+  return listed;
+}
+
+/**
+ * Qué hacer para sumar un producto a la lista del super: 'create' (no hay lista en curso: se arma con ese renglón),
+ * 'more' (ya está y no en el carrito: sube la cantidad de `line`) o 'add' (renglón nuevo en `list`).
+ */
+export function addToListPlan(data, pantryId, product) {
+  const list = openList(data, pantryId);
+  if (!list) return { action: 'create', list: null, line: null };
+  const line = listLineOf(list, product);
+  if (line && !line.done) return { action: 'more', list, line };
+  return { action: 'add', list, line: null };
+}
+
+/**
+ * Productos de la alacena para sumar a una lista nueva, tenga stock o no: los que coinciden con lo buscado, menos los
+ * que ya están (`taken`, ids). Sin buscar nada, ninguno. [{ product, units, status }], por nombre, hasta `limit`.
+ */
+export function listCandidates(data, pantryId, query, taken = [], limit = 8) {
+  if (!normalize(query).trim()) return [];
+  const skip = new Set(taken);
+  return itemsOf(data, pantryId).filter((i) => !skip.has(i.product.id) && matches(i.product, query)).slice(0, limit);
+}
+
 /** Lo que pagó por un renglón (precio por cantidad), o 0 si no tiene precio. */
 export const lineCost = (line) => (line.price === null || line.price === undefined ? 0 : line.price * line.qty);
 
