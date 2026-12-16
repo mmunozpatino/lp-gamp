@@ -50,6 +50,7 @@ function el(tag, attrs = {}, ...children) {
 const ICONS = {
   chevron: 'M6 9l6 6 6-6',
   next: 'M9 6l6 6-6 6',
+  back: 'M15 6l-6 6 6 6',
   check: 'M5 12l5 5 9-10',
   plus: 'M12 5v14M5 12h14',
   list: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
@@ -212,7 +213,7 @@ async function change(pantry, productId, delta, { toast = true } = {}) {
   }
   if (toast) {
     const sign = delta > 0 ? `+${delta}` : `−${-delta}`;
-    showToast(`${product.name} ${sign} · ${leftText(result.next.units)}`, () => db.restoreItem(result.previous));
+    showToast(`${product.name} ${sign}, ${leftText(result.next.units)}`, () => db.restoreItem(result.previous));
   }
   return result;
 }
@@ -228,10 +229,10 @@ function renderFilters(summary) {
   $('#filters').replaceChildren(...options.map(([value, label, count]) => el('button', {
     type: 'button',
     role: 'radio',
-    class: `tile ${value}`,
+    class: `filter ${value}`,
     'aria-checked': String(filter === value),
     onclick: () => { filter = filter === value && value !== 'all' ? 'all' : value; render(); },
-  }, el('span', { class: 'big' }, String(count)), el('span', {}, label))));
+  }, value === 'all' ? null : el('span', { class: `dot ${value}`, 'aria-hidden': 'true' }), label, el('span', { class: 'count' }, String(count)))));
 }
 
 const unitsText = (units) => (units === 1 ? '1 unidad' : `${units} unidades`);
@@ -257,11 +258,13 @@ function renderListBanner(summary) {
   const banner = $('#list-banner');
   let title;
   let sub;
+  let progress = null;
   if (open) {
     const s = listSummary(open);
     title = 'Lista del super en curso';
     sub = `${s.done} de ${s.count} en el carrito`;
-    banner.onclick = () => showTab('list');
+    progress = el('span', { class: 'bar' }, el('span', { style: `width: ${s.count ? Math.round((s.done / s.count) * 100) : 0}%` }));
+    banner.onclick = openListScreen;
   } else {
     title = 'Armar la lista del super';
     sub = missing ? `Faltan ${missing} ${missing === 1 ? 'cosa' : 'cosas'}` : 'No falta nada por ahora';
@@ -270,7 +273,7 @@ function renderListBanner(summary) {
   banner.classList.toggle('quiet', !open && !missing);
   banner.replaceChildren(
     el('span', { class: 'badge-icon' }, icon('list')),
-    el('span', { class: 'text' }, el('strong', {}, title), el('small', {}, sub)),
+    el('span', { class: 'text' }, el('strong', {}, title), el('small', {}, el('span', {}, sub), progress)),
     icon('next'));
 }
 
@@ -288,7 +291,7 @@ function renderShareButton(pantry) {
   button.classList.add('with-people');
   button.replaceChildren(
     ...people.slice(0, 3).map((person, index) => el('span', { class: `avatar${index % 2 ? ' alt' : ''}` }, person.name[0].toUpperCase())),
-    pending ? el('span', { class: 'avatar pending' }, '?') : null,
+    ...(pending ? [el('span', { class: 'avatar pending' }, '?')] : []),
     el('span', { class: 'avatar add' }, icon('plus')));
 }
 
@@ -320,6 +323,7 @@ function render() {
   renderFilters(summary);
   renderListBanner(summary);
   $('#list-dot').hidden = !openList(data, pantryId);
+  $('#new-list').hidden = tab !== 'history' || Boolean(openList(data, pantryId));
 
   // "Queda poco" muestra solo eso; "Sin stock", lo que se terminó.
   const shown = filterItems(items, { query, filter: filter === 'low' ? 'all' : filter }).filter((i) => filter !== 'low' || i.status === 'low');
@@ -340,10 +344,10 @@ function render() {
           save(KEYS.closed, [...closed]);
           render();
         },
-      }, icon('chevron'), category, el('span', { class: 'group-count' },
-        out ? el('span', { class: 'out' }, `${out} sin stock · `) : null,
-        low ? el('span', { class: 'low' }, `${low} poco · `) : null,
-        String(groupItems.length))),
+      }, icon('chevron'), el('span', { class: 'group-name' }, category), el('span', { class: 'group-count' },
+        out ? el('span', { class: 'out', title: `${out} sin stock` }, el('span', { class: 'dot out', 'aria-hidden': 'true' }), String(out)) : null,
+        low ? el('span', { class: 'low', title: `${low} queda poco` }, el('span', { class: 'dot low', 'aria-hidden': 'true' }), String(low)) : null,
+        el('span', {}, `${groupItems.length} ${groupItems.length === 1 ? 'producto' : 'productos'}`))),
       el('div', { class: 'rows' }, groupItems.map((item) => itemRow(item, pantryId))));
   }));
 
@@ -357,7 +361,7 @@ function render() {
   }
   $('#add-product').textContent = query.trim() && !shown.length ? `+ Agregar "${query.trim()}"` : '+ Agregar producto';
 
-  if (tab === 'list') renderListTab();
+  if ($('#list-dialog').open) renderListTab();
   if (tab === 'history') renderHistory();
   if ($('#quick-dialog').open) renderQuick();
   renderMoves();
@@ -376,20 +380,28 @@ $('#open-use').addEventListener('click', () => openQuick('use'));
 $('#open-buy').addEventListener('click', () => openQuick('buy'));
 $('#add-product').addEventListener('click', () => newProduct({ pantry: pantryId, name: query.trim(), units: 1 }));
 
-// ---------- Pestañas: Alacena, Lista y Listas ----------
+// ---------- Pestañas: Alacena y Listas (la lista en curso se abre como pantalla propia) ----------
 
 let tab = 'pantry';
 
 function showTab(name) {
   tab = name;
-  for (const t of ['pantry', 'list', 'history']) $(`#tab-${t}`).hidden = t !== name;
-  document.querySelectorAll('.tabbar button').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === name));
+  for (const t of ['pantry', 'history']) $(`#tab-${t}`).hidden = t !== name;
+  document.querySelectorAll('.tabbar button[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === name));
   document.querySelectorAll('.tabbar button[aria-current]').forEach((b) => b.setAttribute('aria-current', 'page'));
   window.scrollTo(0, 0);
   render();
 }
 
-document.querySelectorAll('.tabbar button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.tabbar button[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+/** La lista del super en curso, sobre la pestaña que esté abierta ("Atrás" vuelve ahí). */
+function openListScreen() {
+  if (!openList(data, pantryId)) return;
+  renderListTab();
+  openDialog($('#list-dialog'));
+  $('#tab-list').scrollTop = 0;
+}
 
 // ---------- Usé / Compré ----------
 // Una hoja rápida (un toque = una unidad) y, para cargar mucho de una vez o escanear, la pantalla completa.
@@ -545,11 +557,11 @@ function renderResults(container, text, { quick = false } = {}) {
       el('h3', { class: 'section-title' }, favorites.length ? 'Lo que más usás' : 'En la alacena'),
       favorites.length
         ? el('div', { class: 'favorites' }, favorites.map(({ product, units, status }) => longPress(
-          el('button', { type: 'button', class: 'favorite' },
+          el('button', { type: 'button', class: 'favorite', 'aria-label': `${product.name}, ${leftText(units)}` },
             el('span', { class: 'minus', 'aria-hidden': 'true' }, '−1'),
-            el('span', { class: 'letter', 'aria-hidden': 'true' }, product.name[0]),
-            el('span', { class: 'name' }, product.name),
-            el('span', { class: `left ${status}` }, leftText(units))),
+            el('span', { class: `left ${status}`, 'aria-hidden': 'true' },
+              el('span', { class: 'n' }, String(units)), units === 0 ? 'sin stock' : units === 1 ? 'queda' : 'quedan'),
+            el('span', { class: 'name', 'aria-hidden': 'true' }, product.name)),
           () => finishProduct(product.id),
           () => moveOne(product.id))))
         : rest.length
@@ -623,9 +635,9 @@ function renderMove() {
 
   const total = moveLog.reduce((sum, e) => sum + Math.abs(e.delta), 0);
   $('#move-log-wrap').hidden = !moveLog.length;
-  $('#move-log-title').textContent = `${buying ? 'En esta compra' : 'Esta vez'} · ${unitsText(total)}`;
+  $('#move-log-title').textContent = `${buying ? 'En esta compra' : 'Esta vez'}: ${unitsText(total)}`;
   $('#move-log').replaceChildren(...moveLog.map(logRow));
-  $('#move-done').textContent = total ? `Listo · ${unitsText(total)} ${buying ? 'en' : 'de'} ${pantry?.name ?? ''}` : 'Listo';
+  $('#move-done').textContent = total ? `Listo, ${unitsText(total)} ${buying ? 'en' : 'de'} ${pantry?.name ?? ''}` : 'Listo';
 }
 
 $('#move-pantry').addEventListener('click', () => {
@@ -952,7 +964,7 @@ function renderPantries() {
     return el('div', { class: `pantry${pantry.id === pantryId ? ' selected' : ''}` },
       el('button', { type: 'button', class: 'pantry-main', onclick: () => { selectPantry(pantry.id); $('#pantries-dialog').close(); } },
         el('strong', {}, pantry.name),
-        el('span', {}, `${summary.total} ${summary.total === 1 ? 'producto' : 'productos'} · `,
+        el('span', {}, `${summary.total} ${summary.total === 1 ? 'producto' : 'productos'}, `,
           toBuy ? el('span', { class: 'low' }, `${toBuy} para comprar`) : el('span', { class: 'ok' }, 'todo bien')),
         shared ? el('span', { class: 'shared' }, icon('people'), shared) : null),
       el('button', { type: 'button', class: 'icon-button pantry-edit', 'aria-label': `Editar ${pantry.name}: nombre o borrar`, title: 'Cambiar el nombre o borrar', onclick: () => openPantryEdit(pantry.id) }, icon('edit')),
@@ -1057,7 +1069,7 @@ function renderShare() {
     el('div', { class: `avatar${person.me ? '' : ' alt'}`, 'aria-hidden': 'true' }, person.name[0].toUpperCase()),
     el('div', { class: 'row-main' },
       el('span', { class: 'row-name' }, person.me ? `${person.name} (vos)` : person.name),
-      el('span', { class: 'row-sub' }, [person.owner ? 'La creó' : '', person.email].filter(Boolean).join(' · '))),
+      el('span', { class: 'row-sub' }, [person.owner ? 'La creó' : '', person.email].filter(Boolean).join(', '))),
     mine && !person.me ? el('button', {
       type: 'button', class: 'button small danger', onclick: async () => {
         const ok = await confirmAction(`¿Sacar a ${person.name}?`, `Deja de ver ${pantry.name}. Podés volver a invitarla cuando quieras.`, 'Sacar');
@@ -1172,7 +1184,7 @@ let build = null; // { lines: [{ key, name, product, qty, on, status, units }] }
 
 function openBuild() {
   if (openList(data, pantryId)) {
-    showTab('list');
+    openListScreen();
     return;
   }
   const { out, low } = listSuggestions(data, pantryId);
@@ -1211,7 +1223,7 @@ function renderBuild() {
     ? groups.flatMap(([title, lines]) => [el('h3', { class: 'section-title' }, title), el('div', { class: 'rows' }, lines.map(buildRow))])
     : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Agregá lo que quieras comprar.')]));
   const count = build.lines.filter((l) => l.on).length;
-  $('#build-create').textContent = count ? `Crear lista · ${count} ${count === 1 ? 'cosa' : 'cosas'}` : 'Crear lista';
+  $('#build-create').textContent = count ? `Crear lista con ${count} ${count === 1 ? 'cosa' : 'cosas'}` : 'Crear lista';
   $('#build-create').disabled = !count;
 }
 
@@ -1235,7 +1247,7 @@ $('#build-create').addEventListener('click', async () => {
   else await db.createList(pantryId, lines);
   build = null;
   $('#build-dialog').close();
-  showTab('list');
+  openListScreen();
 });
 
 /** Mientras se escribe un precio no se redibuja la lista (se perdería lo escrito); se hace al salir. */
@@ -1244,7 +1256,7 @@ let listDirty = false;
 function lineRow(list, line) {
   const last = lastPrice(data, pantryId, line.name, list.createdAt);
   const qtyText = line.qty === 1 ? '1 unidad' : `${line.qty} unidades`;
-  const sub = last !== null ? `${qtyText} · la última vez ${formatMoney(last)}` : qtyText;
+
   const input = el('input', {
     inputmode: 'decimal',
     placeholder: 'Precio',
@@ -1266,7 +1278,8 @@ function lineRow(list, line) {
     }, icon('check')),
     el('button', { type: 'button', class: 'row-main', onclick: () => editLine(list, line) },
       el('span', { class: 'row-name' }, line.name),
-      el('span', { class: 'row-sub' }, sub)),
+      el('span', { class: 'row-sub' }, qtyText),
+      last !== null ? el('span', { class: 'row-sub last' }, `La última vez ${formatMoney(last)}`) : null),
     el('label', { class: 'price' }, el('span', {}, '$'), input));
 }
 
@@ -1309,17 +1322,8 @@ function renderListTab() {
   const pantry = pantryById(pantryId);
   const list = openList(data, pantryId);
   if (!list) {
-    const missing = listSuggestions(data, pantryId);
-    const count = missing.out.length + missing.low.length;
-    root.classList.remove('has-footer');
-    root.replaceChildren(
-      el('header', { class: 'list-head' },
-        el('p', { class: 'eyebrow' }, `Lista del super · ${pantry.name}`),
-        el('h1', {}, 'Sin lista en curso')),
-      el('div', { class: 'empty' },
-        el('strong', {}, count ? `Faltan ${count} ${count === 1 ? 'cosa' : 'cosas'} en ${pantry.name}` : 'No falta nada por ahora'),
-        'Armá la lista con lo que falta. En el super vas marcando lo que ponés en el carrito y anotando cuánto salió.',
-        el('div', {}, el('button', { type: 'button', class: 'button primary large', onclick: openBuild }, icon('plus'), 'Armar la lista'))));
+    // Se terminó o se borró (también desde otro celular): se vuelve a donde estaba.
+    if ($('#list-dialog').open) $('#list-dialog').close();
     return;
   }
   const lines = listLines(list);
@@ -1327,11 +1331,11 @@ function renderListTab() {
   const done = lines.filter((l) => l.done);
   const summary = listSummary(list);
   const today = formatDay(list.createdAt) === formatDay(Date.now());
-  root.classList.add('has-footer');
   root.replaceChildren(
     el('header', { class: 'list-head' },
       el('div', { class: 'top' },
-        el('p', { class: 'eyebrow' }, `Lista del super · ${pantry.name}`),
+        el('button', { type: 'button', class: 'back-link', onclick: () => $('#list-dialog').close() },
+          icon('back'), el('span', {}, `Lista del super de ${pantry.name}`)),
         el('div', { class: 'topbar-actions' },
           el('button', { type: 'button', class: 'icon-button', 'aria-label': 'Compartir la lista', onclick: () => shareText(listText(list)) }, icon('share')),
           el('button', {
@@ -1357,11 +1361,11 @@ function renderListTab() {
           if (name) db.addListLine(pantryId, list.id, { name, product: productNamed(name)?.id ?? null });
         },
       }, '+ Agregar a la lista')),
-    el('div', { class: 'list-footer' },
+    el('div', { class: 'list-footer ticket-top' },
       el('div', { class: 'total-line' }, el('span', {}, 'Gastado hasta ahora'), el('span', { class: 'big' }, formatMoney(summary.total))),
       el('div', { class: 'finish-row' },
         el('button', { type: 'button', class: 'button soft large', onclick: () => finishCurrent(false) }, 'Solo terminar'),
-        el('button', { type: 'button', class: 'button primary large', onclick: () => finishCurrent(true) }, icon('plus'), `Sumar a ${pantry.name} y terminar`)),
+        el('button', { type: 'button', class: 'button primary large', onclick: () => finishCurrent(true) }, `Sumar a ${pantry.name} y terminar`)),
       el('p', { class: 'hint center' }, 'Las dos guardan la lista con la fecha y los precios.')));
 }
 
@@ -1388,8 +1392,9 @@ async function finishCurrent(add) {
     }
   }
   await db.finishList(pantryId, list.id, add);
-  showToast(add && bought.length ? `Listo: lo del carrito se sumó a ${pantry.name}.` : 'Lista guardada en las anteriores.');
+  if ($('#list-dialog').open) $('#list-dialog').close();
   showTab('history');
+  showToast(add && bought.length ? `Listo: lo del carrito se sumó a ${pantry.name}.` : 'Lista guardada en las anteriores.');
 }
 
 // ---------- Listas anteriores ----------
@@ -1403,29 +1408,29 @@ function renderHistory() {
   const months = pastLists(data, pantryId);
   const current = open ? listSummary(open) : null;
   root.replaceChildren(
-    el('header', { class: 'page-head' }, el('p', { class: 'eyebrow' }, pantry.name), el('h1', {}, 'Listas')),
+    el('header', { class: 'page-head' }, el('h1', {}, 'Listas'), el('p', { class: 'hint' }, `De ${pantry.name}`)),
     el('div', { class: 'list-body' },
-      open ? el('button', { type: 'button', class: 'current-card', onclick: () => showTab('list') },
+      open ? el('button', { type: 'button', class: 'list-banner current-card', onclick: openListScreen },
+        el('span', { class: 'badge-icon day' }, el('span', { class: 'big' }, String(new Date(open.createdAt).getDate())), el('small', {}, weekday(open.createdAt))),
         el('span', { class: 'text' },
-          el('small', {}, 'En curso'),
+          el('small', { class: 'kicker' }, 'En curso'),
           el('strong', {}, formatDay(open.createdAt)),
-          el('span', {}, `${current.done} de ${current.count} en el carrito · ${formatMoney(current.total)}`)),
+          el('small', {}, `${current.done} de ${current.count} en el carrito, ${formatMoney(current.total)}`)),
         icon('next')) : null,
-      months.flatMap(({ month, total, lists }) => [
-        el('h3', { class: 'section-title' }, el('span', {}, month), el('span', { class: 'month-total' }, `${formatMoney(total)} en ${lists.length} ${lists.length === 1 ? 'compra' : 'compras'}`)),
-        el('div', { class: 'rows' }, lists.map((list) => {
+      months.map(({ month, total, lists }) => el('section', { class: 'ticket' },
+        el('h2', { class: 'ticket-head' }, el('span', {}, month), el('span', { class: 'month-total' }, `${formatMoney(total)} en ${lists.length} ${lists.length === 1 ? 'compra' : 'compras'}`)),
+        el('div', { class: 'ticket-rows' }, lists.map((list) => {
           const s = listSummary(list);
           return el('button', { type: 'button', class: 'row history-row', onclick: () => openPast(list.id) },
             el('span', { class: 'day-box' }, el('span', { class: 'big' }, String(new Date(list.createdAt).getDate())), el('small', {}, weekday(list.createdAt))),
             el('span', { class: 'row-main' },
               el('span', { class: 'row-name' }, formatDay(list.createdAt)),
-              el('span', { class: 'row-sub' }, `${s.done} de ${s.count} compradas${list.added ? ` · sumada a ${pantry.name}` : ''}`)),
+              el('span', { class: 'row-sub' }, `${s.done} de ${s.count} compradas${list.added ? `, sumada a ${pantry.name}` : ''}`)),
             el('span', { class: 'amount' }, formatMoney(s.total)));
-        })),
-      ]),
+        })))),
       !open && !months.length ? el('div', { class: 'empty' },
         el('strong', {}, 'Todavía no hay listas'),
-        'Cuando termines una lista del super queda acá, con la fecha y lo que gastaste.') : null));
+        'Tocá «Nueva lista» para armarla con lo que falta. Cuando la termines queda acá, con la fecha y lo que gastaste.') : null));
 }
 
 let shownList = null;
@@ -1456,7 +1461,7 @@ function renderPast() {
     el('div', { class: 'rows' }, lines.map((line) => {
       const last = line.done && line.price !== null ? lastPrice(data, list.pantry, line.name, list.createdAt) : null;
       const change = last ? Math.round(((line.price - last) / last) * 100) : 0;
-      const sub = !line.done ? 'No se compró' : line.price === null ? `${line.qty} · sin precio` : `${line.qty} × ${formatMoney(line.price)}`;
+      const sub = !line.done ? 'No se compró' : line.price === null ? `${line.qty}, sin precio` : `${line.qty} × ${formatMoney(line.price)}`;
       return el('div', { class: `row line${line.done ? '' : ' skipped'}` },
         el('span', { class: `dot ${line.done ? 'ok' : 'out'}`, 'aria-hidden': 'true' }),
         el('div', { class: 'row-main' }, el('span', { class: 'row-name' }, line.name), el('span', { class: 'row-sub' }, sub)),
@@ -1465,6 +1470,8 @@ function renderPast() {
           change ? el('span', { class: `trend ${change > 0 ? 'up' : 'down'}` }, `${change > 0 ? '↑' : '↓'} ${Math.abs(change)}% que la vez anterior`) : null) : null);
     })));
 }
+
+$('#new-list').addEventListener('click', openBuild);
 
 $('#past-share').addEventListener('click', () => {
   const list = data.lists.find((l) => l.id === shownList);
@@ -1483,7 +1490,7 @@ $('#past-repeat').addEventListener('click', async () => {
   else await db.createList(list.pantry, lines);
   $('#past-dialog').close();
   showToast(open ? 'Se sumó a la lista en curso.' : 'Lista nueva armada.');
-  showTab('list');
+  openListScreen();
 });
 
 $('#past-delete').addEventListener('click', async () => {

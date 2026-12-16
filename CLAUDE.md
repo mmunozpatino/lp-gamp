@@ -6,9 +6,13 @@ El nombre viene de la Ley de Gamp de Harry Potter: la comida no se crea de la na
 
 App Android hecha con Capacitor 8 (la pantalla es HTML/JS sin compilar en `ui/`, la parte nativa en `android/`) y la
 misma pantalla como web en GitHub Pages (https://mmunozpatino.github.io/lp-gamp/). Base copiada de LP Exchange
-(`C:\Develop\lp-cambio`). Diseño (rediseño de 2026-12-15, canvas "LP Gamp: rediseño y lista del super" en Claude):
-claro y cálido (`#F5F3EF`, tarjetas blancas, violeta `#5B2FE0`), con modo oscuro; dorado = "queda poco", rojo = "sin
-stock", verde = bien / en el carrito. En Ajustes: Claro / Oscuro / Como el celular (`data-theme` en `<html>`).
+(`C:\Develop\lp-cambio`). Diseño (pasada de 2026-12-15, canvas "LP Gamp: nueva pasada de diseño" en Claude): "una
+despensa, no una planilla". Fondo lila grisáceo `#EFEDF3`, tarjetas blancas, texto `#22182E`, violeta `#5B2FE0`; en
+oscuro, berenjena `#19141F`. Mostaza = "queda poco", tomate = "sin stock", albahaca = bien / en el carrito. Letras
+propias en `ui/fonts/` (woff2, licencia OFL): Young Serif para nombres, títulos, precios y totales (solo tiene cifras
+de estilo antiguo: los contadores chicos van en Onest) y Onest para el resto. La lista del super es un ticket (borde
+en zigzag con `mask`). Sin rótulos en mayúsculas ni ` · ` en los textos. En Ajustes: Claro / Oscuro / Como el celular
+(`data-theme` en `<html>`).
 
 ## Datos
 - `ui/pantry.js`: la lógica sin pantalla ni base (estado de cada producto, búsqueda, filtros, categorías, favoritos,
@@ -47,18 +51,20 @@ stock", verde = bien / en el carrito. En Ajustes: Claro / Oscuro / Como el celul
 - Escuchar los productos de una alacena recién creada falla hasta que el servidor la recibe: `watchItems` reintenta.
 
 ## Pantallas
-Tres pestañas abajo: Alacena, Lista y Listas.
-- Alacena: selector de alacena, personas, tres tarjetas Todo / Queda poco / Sin stock (filtran), botón de la lista del
-  super, buscador, categorías plegables, − y + por producto con "Deshacer". Una cápsula con dos botones solo ícono:
-  Usé y Compré.
+Una sola barra abajo: las pestañas Alacena y Listas y, en el medio, los botones Usé y Compré (decisión de la
+usuaria: nada de dos barras).
+- Alacena: selector de alacena, personas, una barra Todo / Queda poco / Sin stock (filtran), el aviso de la lista del
+  super (talón de ticket), buscador, categorías plegables, − y + por producto con "Deshacer".
 - Usé / Compré abren una hoja rápida (`#quick-dialog`): buscador, favoritos (Usé; mantener apretado = se terminó) o lo
   que faltaba (Compré). Escanear o "Cargar varios productos" abren la pantalla completa (`#move-dialog`): escáner
   (solo en la app), buscador, "+ Nuevo" y lo cargado con − y +. Todo se escribe al momento (no hay "guardar").
-- Lista: armar la lista (`#build-dialog`, con lo que falta y cantidades), y en el super marcar lo que va al carrito y
-  anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo terminar" o "Sumar a <alacena> y
-  terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos la guardan con fecha y precios.
-- Listas: la en curso y las anteriores por mes con su total; cada una con el detalle, cuánto subió o bajó cada precio
-  desde la vez anterior, Compartir y "Repetir esta lista".
+- Listas: arriba la en curso (si hay) y las anteriores por mes, cada mes un ticket con su total; cada una con el
+  detalle, cuánto subió o bajó cada precio desde la vez anterior, Compartir y "Repetir esta lista". Sin lista en curso,
+  un botón flotante "Nueva lista" arma una (`#build-dialog`, con lo que falta y cantidades); con una en curso, no.
+- La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
+  el super marcar lo que va al carrito y anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo
+  terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
+  la guardan con fecha y precios y llevan a Listas.
 - **La marca no importa** (decisión de la usuaria): dos leches de distintas marcas son "Leche". Un código desconocido
   se busca en Open Food Facts; `typeOf` (lista `TYPES` de `ui/pantry.js`) dice qué es y `findSame` encuentra el
   producto de la alacena: se guarda el código ahí y suma o resta sin preguntar. Si no hay de eso: al comprar, alta con
