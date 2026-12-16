@@ -44,14 +44,20 @@
         </div>
       </header>
       <main class="layout">
+        <!-- La búsqueda se abre con la lupa flotante y se cierra con la cruz o "Atrás". -->
+        <div id="search-bar" class="search-line search-bar" hidden>
+          <label class="search">
+            <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input id="search" type="search" placeholder="Buscar" autocomplete="off" enterkeyhint="search">
+          </label>
+          <button id="close-search" class="icon-button" type="button" aria-label="Cerrar la búsqueda">
+            <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
         <p id="demo-banner" class="banner" hidden>Modo de prueba: los datos quedan solo en este dispositivo.</p>
         <div id="invitations" class="invitations"></div>
         <div id="filters" class="filters" role="radiogroup" aria-label="Filtro"></div>
         <button id="list-banner" class="list-banner" type="button"></button>
-        <label class="search">
-          <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input id="search" type="search" placeholder="Buscar" autocomplete="off" enterkeyhint="search">
-        </label>
         <div id="list" class="list"></div>
         <div id="empty" class="empty" hidden></div>
         <button id="add-product" class="dashed add-product" type="button">+ Agregar producto</button>
@@ -60,8 +66,10 @@
 
     <!-- Listas: la en curso y las anteriores -->
     <section id="tab-history" class="tab" hidden></section>
-    <button id="new-list" class="fab" type="button" hidden>
-      <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva lista</button>
+    <button id="new-list" class="fab" type="button" aria-label="Nueva lista" hidden>
+      <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button id="open-search" class="fab" type="button" aria-label="Buscar" hidden>
+      <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
 
     <!-- Una sola barra abajo: las dos pestañas y, en el medio, Usé y Compré. -->
     <nav class="tabbar" aria-label="Secciones">
