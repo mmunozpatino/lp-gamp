@@ -1634,7 +1634,6 @@ let listDirty = false;
 
 function lineRow(list, line) {
   const last = lastPrice(data, pantryId, line.name, list.createdAt);
-  const qtyText = line.qty === 1 ? '1 unidad' : `${line.qty} unidades`;
 
   const input = el('input', {
     inputmode: 'decimal',
@@ -1649,17 +1648,29 @@ function lineRow(list, line) {
       db.updateListLine(pantryId, list.id, line.id, price !== null && !line.done ? { price, done: true } : { price });
     },
   });
+  // Arriba: la casilla, el nombre, el precio por unidad y la cantidad (el − / + de Alacena). Abajo, chiquito: el precio
+  // de la vez anterior y, debajo de la cantidad, cuánto sale el renglón.
+  const step = (n) => {
+    if (line.qty + n < 1) return;
+    db.bumpListLine(pantryId, list.id, line.id, n);
+  };
   return el('div', { class: `row line${line.done ? ' done' : ''}` },
-    el('button', {
-      type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(line.done),
-      'aria-label': line.done ? `Sacar del carrito: ${line.name}` : `Ya lo tengo: ${line.name}`,
-      onclick: () => db.updateListLine(pantryId, list.id, line.id, { done: !line.done }),
-    }, icon('check')),
-    el('button', { type: 'button', class: 'row-main', onclick: () => editLine(list, line) },
-      el('span', { class: 'row-name' }, line.name),
-      el('span', { class: 'row-sub' }, qtyText),
-      last !== null ? el('span', { class: 'row-sub last' }, `La última vez ${formatMoney(last)}`) : null),
-    el('label', { class: 'price' }, el('span', {}, '$'), input));
+    el('div', { class: 'line-top' },
+      el('button', {
+        type: 'button', class: 'check', role: 'checkbox', 'aria-checked': String(line.done),
+        'aria-label': line.done ? `Sacar del carrito: ${line.name}` : `Ya lo tengo: ${line.name}`,
+        onclick: () => db.updateListLine(pantryId, list.id, line.id, { done: !line.done }),
+      }, icon('check')),
+      el('button', { type: 'button', class: 'row-main', onclick: () => editLine(list, line) },
+        el('span', { class: 'row-name' }, line.name)),
+      el('label', { class: 'price' }, el('span', {}, '$'), input),
+      el('div', { class: 'counter small' },
+        el('button', { type: 'button', class: 'round', 'aria-label': `Una menos de ${line.name}`, disabled: line.qty <= 1, onclick: () => step(-1) }, '−'),
+        el('span', { class: 'units' }, String(line.qty)),
+        el('button', { type: 'button', class: 'round plus', 'aria-label': `Una más de ${line.name}`, onclick: () => step(1) }, '+'))),
+    el('div', { class: 'line-foot' },
+      el('span', { class: 'line-last' }, last !== null ? `Antes ${formatMoney(last)}` : 'Primera vez'),
+      el('span', { class: 'line-total' }, line.price !== null ? `Total ${formatMoney(lineCost(line))}` : '')));
 }
 
 async function editLine(list, line) {
