@@ -5,7 +5,7 @@ import {
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
   statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions,
 } from './pantry.js';
-import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, openUrl } from './updates.js';
+import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, megabytes, openUrl, parseReleaseNotes } from './updates.js';
 
 const KEYS = {
   // La alacena elegida, aparte en el modo de prueba: al salir se vuelve a la que se tenía en la cuenta.
@@ -1674,44 +1674,86 @@ function showUpdateDialog(tag, notes) {
     $('#news-dialog').addEventListener('close', () => showUpdateDialog(tag, notes), { once: true });
     return;
   }
-  $('#update-dialog-text').textContent = `Versión ${versionOf(tag)} (tenés la ${buildInfo.version}).`;
-  $('#update-dialog-notes').replaceChildren();
+  $('#update-dialog-from').textContent = buildInfo.version;
+  $('#update-dialog-from').title = 'La que tenés';
+  $('#update-dialog-to').textContent = versionOf(tag);
+  $('#update-dialog-to').title = 'La nueva';
+  const changes = parseReleaseNotes(notes);
+  $('#update-dialog-notes').replaceChildren(...(changes.length ? [el('p', { class: 'eyebrow' }, 'Qué trae'), ...changeList(changes)] : []));
   $('#update-dialog-progress').textContent = '';
+  $('#update-dialog-progress').classList.remove('error');
+  showDownload($('#update-dialog-download'), null);
   $('#update-dialog-install').disabled = false;
   openDialog($('#update-dialog'));
-  if (notes) {
-    $('#update-dialog-notes').replaceChildren(el('div', { class: 'change' }, el('p', {}, notes.replace(/^- /gm, '• ').replace(/^ {2}/gm, ''))));
-  }
 }
 
 $('#update-dialog').addEventListener('close', () => {
   if (availableTag) save(KEYS.dismissed, availableTag);
 });
 
-async function startInstall(statusNode, button) {
+/**
+ * La barra de la descarga. state: null (se esconde), 'preparing' (todavía sin tamaño: la barra va y viene),
+ * 'progress' (con received y total) o 'done' (bajada y comprobada, se abre el instalador).
+ */
+function showDownload(node, progress) {
+  if (!progress) {
+    node.hidden = true;
+    node.replaceChildren();
+    return;
+  }
+  if (!node.firstChild) {
+    node.append(
+      el('div', { class: 'download-head' }, el('span', { class: 'download-label' }), el('span', { class: 'download-percent' })),
+      el('div', { class: 'download-bar', role: 'progressbar', 'aria-label': 'Descarga de la versión nueva', 'aria-valuemin': '0', 'aria-valuemax': '100' }, el('span', { class: 'download-fill' })),
+      el('p', { class: 'download-detail', 'aria-live': 'polite' }),
+    );
+  }
+  node.hidden = false;
+  const bar = node.querySelector('.download-bar');
+  const { state, received = 0, total = 0 } = progress;
+  const percent = state === 'done' ? 100 : total > 0 ? Math.min(100, Math.floor((received / total) * 100)) : null;
+  node.dataset.state = state === 'progress' && percent === null ? 'preparing' : state;
+  node.querySelector('.download-fill').style.width = percent === null ? '' : `${percent}%`;
+  if (percent === null) bar.removeAttribute('aria-valuenow');
+  else bar.setAttribute('aria-valuenow', String(percent));
+  node.querySelector('.download-percent').textContent = percent === null ? '' : `${percent}%`;
+  const version = availableTag ? ` ${versionOf(availableTag)}` : '';
+  node.querySelector('.download-label').textContent =
+    state === 'done' ? 'Lista y comprobada' : percent === null ? 'Preparando la descarga…' : `Bajando la versión${version}`;
+  node.querySelector('.download-detail').textContent =
+    state === 'done' ? 'Abriendo el instalador de Android…' : total > 0 ? `${megabytes(received)} de ${megabytes(total)}` : 'Conectando con GitHub…';
+}
+
+async function startInstall(statusNode, downloadNode, button) {
+  const label = button.textContent;
   button.disabled = true;
-  statusNode.classList?.remove('error');
-  statusNode.textContent = 'Preparando…';
+  button.textContent = 'Bajando…';
+  statusNode.classList.remove('error');
+  statusNode.textContent = '';
+  showDownload(downloadNode, { state: 'preparing' });
   try {
     await installUpdate((progress) => {
-      if (progress?.state === 'progress' && progress.total > 0) {
-        statusNode.textContent = `Bajando… ${Math.round((progress.received / progress.total) * 100)}%`;
+      if (progress?.state === 'progress') {
+        showDownload(downloadNode, progress);
       } else if (progress?.state === 'permission') {
+        showDownload(downloadNode, null);
         statusNode.textContent = 'Permití que LP Gamp instale apps y después tocá "Actualizar ahora" de nuevo.';
       } else if (progress?.state === 'installing') {
-        statusNode.textContent = 'Abriendo el instalador de Android…';
+        showDownload(downloadNode, { state: 'done' });
       }
     });
   } catch (error) {
+    showDownload(downloadNode, null);
     statusNode.textContent = `${error.message} Podés bajarla a mano desde GitHub.`;
-    statusNode.classList?.add('error');
+    statusNode.classList.add('error');
   } finally {
     button.disabled = false;
+    button.textContent = label;
   }
 }
 
-$('#update-dialog-install').addEventListener('click', () => startInstall($('#update-dialog-progress'), $('#update-dialog-install')));
-$('#install-update').addEventListener('click', () => startInstall($('#update-status'), $('#install-update')));
+$('#update-dialog-install').addEventListener('click', () => startInstall($('#update-dialog-progress'), $('#update-dialog-download'), $('#update-dialog-install')));
+$('#install-update').addEventListener('click', () => startInstall($('#update-status'), $('#update-download'), $('#install-update')));
 $('#check-updates').addEventListener('click', () => checkUpdates({ manual: true }));
 
 /** Novedades: solo las de la versión instalada, con el enlace a las anteriores en GitHub. */

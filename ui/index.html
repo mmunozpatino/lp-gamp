@@ -343,6 +343,7 @@
         <p class="eyebrow">Versión</p>
         <p id="version-text" class="version-text"></p>
         <p id="update-status" class="hint" aria-live="polite"></p>
+        <div id="update-download" class="download" hidden></div>
         <div class="button-row">
           <button id="check-updates" class="button" type="button">Buscar actualizaciones</button>
           <button id="install-update" class="button primary" type="button" hidden>Actualizar ahora</button>
@@ -463,12 +464,18 @@
   </dialog>
 
   <!-- Aviso de versión nueva -->
-  <dialog id="update-dialog" class="modal">
-    <h2>Hay una versión nueva</h2>
-    <p id="update-dialog-text"></p>
-    <div id="update-dialog-notes" class="notes"></div>
+  <dialog id="update-dialog" class="modal update-modal">
+    <div class="update-hero">
+      <span class="update-badge"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg></span>
+      <div class="update-title">
+        <h2>Hay una versión nueva</h2>
+        <p class="update-versions"><span id="update-dialog-from" class="version-chip old"></span><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span id="update-dialog-to" class="version-chip"></span></p>
+      </div>
+    </div>
+    <div id="update-dialog-notes" class="update-notes"></div>
+    <div id="update-dialog-download" class="download" hidden></div>
     <p id="update-dialog-progress" class="hint" aria-live="polite"></p>
-    <div class="button-row end">
+    <div class="button-row update-actions">
       <button class="button" data-close type="button">Más tarde</button>
       <button id="update-dialog-install" class="button primary" type="button">Actualizar ahora</button>
     </div>

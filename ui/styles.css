@@ -918,4 +918,87 @@ body:has(#new-list:not([hidden])) .toast:not(.in-dialog) { bottom: calc(160px + 
 .change strong { display: block; font-size: 0.95rem; }
 .change p { margin: 4px 0 0; color: var(--muted); font-size: 0.875rem; white-space: pre-line; line-height: 1.45; }
 .news h3 { margin-top: 16px; font-size: 0.95rem; }
+
+/* ---------- Versión nueva ---------- */
+
+.update-modal { padding: 24px 22px 20px; }
+.update-hero { display: flex; align-items: center; gap: 14px; }
+.update-badge {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--fab-shadow);
+}
+.update-badge .si { width: 28px; height: 28px; }
+.update-title { min-width: 0; }
+.update-modal h2 { margin: 0; font-size: 1.4rem; }
+.update-versions { margin: 6px 0 0; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.update-versions .si { width: 16px; height: 16px; }
+/* Los números chicos van en Onest (Young Serif solo tiene cifras de estilo antiguo). */
+.version-chip {
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.version-chip.old { background: var(--soft); color: var(--muted); font-weight: 600; }
+.update-notes {
+  margin-top: 18px;
+  padding: 14px 16px 4px;
+  max-height: min(42vh, 320px);
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--card-2);
+}
+.update-notes:empty { display: none; }
+.update-notes .change { position: relative; margin: 10px 0 12px; padding-left: 16px; }
+.update-notes .change::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.45em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.update-actions { margin-top: 18px; }
+.update-actions .button { flex: 1; min-height: 48px; white-space: nowrap; }
+.update-actions .button.primary { flex: 1.6; }
+.update-modal .hint { margin-top: 12px; }
+
+/* La barra de la descarga (en el diálogo y en Ajustes). */
+.download { margin-top: 16px; }
+.download-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.9rem; font-weight: 650; }
+.download-percent { color: var(--accent-text); font-weight: 750; font-variant-numeric: tabular-nums; }
+.download-bar { position: relative; height: 12px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--soft); }
+.download-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: var(--accent) linear-gradient(90deg, transparent 0, rgba(255, 255, 255, 0.28) 50%, transparent 100%) no-repeat;
+  background-size: 60% 100%;
+  animation: shine 1.4s linear infinite;
+  transition: width 0.25s ease-out, background-color 0.25s;
+}
+@keyframes shine { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+/* Sin tamaño todavía: un tramo que va y viene. */
+.download[data-state='preparing'] .download-fill { width: 35%; animation: slide 1.1s ease-in-out infinite alternate; background-image: none; transition: none; }
+@keyframes slide { from { left: -10%; } to { left: 75%; } }
+.download[data-state='done'] .download-fill { background-color: var(--ok); background-image: none; animation: none; }
+.download[data-state='done'] .download-percent { color: var(--ok-text); }
+.download-detail { margin: 6px 0 0; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .download-fill { animation: none; background-image: none; }
+  .download[data-state='preparing'] .download-fill { left: 0; width: 100%; opacity: 0.4; animation: none; }
+}
 .manual-add { width: 100%; margin-top: 4px; }

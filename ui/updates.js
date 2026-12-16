@@ -44,7 +44,37 @@ export async function changesOf(version) {
   return Array.isArray(entry?.changes) ? entry.changes.filter((c) => typeof c?.title === 'string') : [];
 }
 
-/** "v0.1.7", la última publicada. La pide la parte nativa (la pantalla no puede leer github.com). */
+/**
+ * El texto de una release (lo arma releaseNotes de scripts/changelog.mjs: "- título" y debajo la explicación con
+ * sangría) -> [{ title, body }], para mostrarlo igual que las novedades. "Sin cambios en la app." -> [].
+ */
+export function parseReleaseNotes(text) {
+  const changes = [];
+  let gap = false;
+  for (const raw of String(text ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) {
+      gap = true;
+      continue;
+    }
+    const item = /^[-*•]\s+(.*)$/.exec(raw);
+    if (item || !changes.length) {
+      changes.push({ title: (item ? item[1] : line).trim(), body: '' });
+    } else {
+      const change = changes.at(-1);
+      change.body += change.body ? (gap ? '\n\n' : ' ') + line : line;
+    }
+    gap = false;
+  }
+  return changes.filter((change) => change.title && !/^sin cambios en la app\.?$/i.test(change.title));
+}
+
+/** 4404019 -> "4,2 MB". */
+export function megabytes(bytes) {
+  const value = Math.max(0, Number(bytes) || 0) / (1024 * 1024);
+  return `${value.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
+}
+
 /**
  * { tag: "v0.1.7", notes }: la última publicada y sus novedades. La parte nativa lo saca de la redirección de
  * github.com y de version.json, sin la API de GitHub (que tiene un límite de consultas por IP).
