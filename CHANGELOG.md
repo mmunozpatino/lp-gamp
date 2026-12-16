@@ -3,6 +3,36 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.17 (2026-12-16)
+
+- Sumar a la lista del super cosas que todavía hay en la alacena (#5)
+
+  Ahora se puede poner en la lista del super cualquier producto de la alacena, aunque todavía haya.
+
+  - En la ficha de un producto, "Agregar a la lista del super". Si ya está en la lista se ve cuántos van, se cambia la cantidad con − y + y se puede sacar. - En la alacena, mantener apretado un producto lo suma a la lista (con "Deshacer"). Si ya estaba, va uno más. - Si no hay una lista en curso, se empieza una con ese producto. - Lo que está en la lista lleva un carrito verde al lado del nombre. - Al armar una lista nueva, "Sumar algo más" busca en toda la alacena, tenga stock o no, y también deja anotar algo que no está.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+- Asistentes de IA: las acciones de LP Gamp tienen nombres en inglés (#7)
+
+  En Gemini, Claude y otros asistentes, las acciones del conector de LP Gamp ahora se llaman en inglés, igual que sus datos. Las explicaciones y las respuestas siguen en castellano, y se le sigue hablando al asistente como siempre.
+
+  | Antes | Ahora | |---|---| | listar_alacenas | list_pantries | | ver_stock | get_stock | | buscar_producto | search_product | | sumar_compra | add_purchase | | descontar_uso | record_usage | | ver_lista_del_super | get_shopping_list | | agregar_a_la_lista | add_to_shopping_list |
+
+  Datos: alacena → pantry, producto → product, marca → brand, cantidad → quantity, codigo_de_barras → barcode, texto/buscar → query, filtro → filter (all / low_stock / out_of_stock).
+
+  Para que se vea, hay que volver a publicar el conector (`npm run publicar` en `mcp/`).
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+- Notificaciones push: invitaciones y lo que hacen las demás en una alacena compartida (#6)
+
+  - Te llega una notificación cuando alguien te invita a una alacena (al tocarla, se abre la invitación). - Te avisa lo que hacen las demás personas en una alacena compartida: compras, lo que usan, lo que se terminó o quedó poco, listas del super y gente que entra o sale. Nunca lo que hacés vos. Si alguien carga muchas cosas seguidas, llega un solo aviso ("Juli cargó 15 productos"). - Ajustes > Notificaciones: activarlas en el celular (recién ahí se pide el permiso de Android), elegir qué avisar y en qué alacenas. Si Android no tiene permiso, dice cómo darlo. - Llegan a la app de Android; desde la web igual se les avisa a las demás lo que hacés.
+
+  Para que anden hay que armar una vez el servidor (base D1 y cuenta de servicio de notificaciones): los pasos están en CLAUDE.md, "Notificaciones push".
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.16 (2026-12-16)
 
 - Buscar en la alacena con la lupa flotante, y "Nueva lista" es un +
