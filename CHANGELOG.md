@@ -3,6 +3,16 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.18 (2026-12-16)
+
+- Producto nuevo: botón para escanear el código (#9)
+
+  En la ficha de un producto nuevo hay un botón "Escanear el código". Abre la pantalla de escaneo de Google, lee el código y, si Open Food Facts lo conoce, completa el nombre, la categoría y la marca. Si ese código ya es de otro producto de la alacena, avisa y no lo guarda.
+
+  - Solo aparece en la app del celular, en productos nuevos que todavía no tienen código. - La primera vez, Android puede tener que bajar el escáner de Google: avisa "Preparando el escáner" y al rato anda. - Sin probar en el celular todavía.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.17 (2026-12-16)
 
 - Sumar a la lista del super cosas que todavía hay en la alacena (#5)
