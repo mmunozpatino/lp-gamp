@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El ícono chico de las notificaciones: el frasco del ícono de la app, en un solo color (Android lo pinta). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group android:translateX="-18" android:translateY="-18">
+        <path
+            android:pathData="M56.5,29 L71.5,29 Q74,29 74,31.5 L74,32.5 Q74,35 71.5,35 L56.5,35 Q54,35 54,32.5 L54,31.5 Q54,29 56.5,29 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.5" />
+        <path
+            android:pathData="M57.5,37 L70.5,37 Q78,37 78,44.5 L78,62.5 Q78,70 70.5,70 L57.5,70 Q50,70 50,62.5 L50,44.5 Q50,37 57.5,37 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.5" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M36.5,45 L53.5,45 Q56,45 56,47.5 L56,49.5 Q56,52 53.5,52 L36.5,52 Q34,52 34,49.5 L34,47.5 Q34,45 36.5,45 Z" />
+        <!-- El frasco de adelante con el "+" calado -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M38,54 L52,54 Q60,54 60,62 L60,77 Q60,85 52,85 L38,85 Q30,85 30,77 L30,62 Q30,54 38,54 Z M42.75,62 L47.25,62 L47.25,67.25 L52.5,67.25 L52.5,71.75 L47.25,71.75 L47.25,77 L42.75,77 L42.75,71.75 L37.5,71.75 L37.5,67.25 L42.75,67.25 Z" />
+    </group>
+</vector>
