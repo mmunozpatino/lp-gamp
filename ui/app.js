@@ -6,6 +6,8 @@ import {
   statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions, NO_BRAND, brandFromOpenFoodFacts, brandKey, brandName,
   brandOfCode, brandsOf, cleanBrand, hasBrands, useChoices, addToListPlan, listCandidates, listLineOf, listedProducts,
 } from './pantry.js';
+import { NOTIFY_TYPES } from './notify.js';
+import * as push from './push.js';
 import { RELEASES_PAGE, changesOf, installUpdate, isNewer, latestRelease, loadBuildInfo, megabytes, openUrl, parseReleaseNotes } from './updates.js';
 
 const KEYS = {
@@ -529,7 +531,7 @@ $('#open-search').addEventListener('click', openSearch);
 $('#close-search').addEventListener('click', () => searchBox.close());
 $('#pantry-button').addEventListener('click', () => { renderPantries(); openDialog($('#pantries-dialog')); });
 $('#people-button').addEventListener('click', () => openShare(pantryId));
-$('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); openDialog($('#settings-dialog')); });
+$('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); renderNotifySummary(); openDialog($('#settings-dialog')); });
 $('#open-use').addEventListener('click', () => openQuick('use'));
 $('#open-buy').addEventListener('click', () => openQuick('buy'));
 $('#add-product').addEventListener('click', () => newProduct({ pantry: pantryId, name: query.trim(), units: 1 }));
@@ -1902,8 +1904,134 @@ $('#sign-out').addEventListener('click', async () => {
   const ok = await confirmAction('¿Cerrar sesión?', 'Tus alacenas quedan guardadas en tu cuenta de Google.', 'Cerrar sesión');
   if (!ok) return;
   $('#settings-dialog').close();
+  await push.forgetDevice();
   await db.signOutUser();
 });
+
+// ---------- Notificaciones ----------
+// Ajustes > Notificaciones: activarlas en este celular (recién ahí se pide el permiso de Android), qué tipos y en qué
+// alacenas. Lo que hace una se avisa siempre (si la alacena es compartida): ver push.js.
+
+function renderNotifySummary() {
+  const prefs = push.prefs();
+  $('#notify-summary').textContent = !push.canReceive()
+    ? (db.demoMode ? 'En modo de prueba no hay notificaciones.' : 'Llegan a la app de Android. Desde acá igual les avisás a las demás lo que hacés.')
+    : prefs.on ? 'Activadas en este celular.' : 'Apagadas en este celular.';
+}
+
+function switchRow(label, hint, checked, onToggle) {
+  const button = el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(checked), 'aria-label': label });
+  button.addEventListener('click', async () => {
+    const next = button.getAttribute('aria-checked') !== 'true';
+    button.setAttribute('aria-checked', String(next));
+    try {
+      await onToggle(next);
+    } catch (error) {
+      button.setAttribute('aria-checked', String(!next));
+      showToast(`No se pudo guardar: ${error.message ?? error}`);
+    }
+  });
+  return el('div', { class: 'switch-row' },
+    el('div', { class: 'switch-text' }, el('strong', {}, label), hint ? el('p', { class: 'hint' }, hint) : null),
+    button);
+}
+
+function sharedWith(pantry) {
+  const others = (pantry.members?.length ?? 1) - 1;
+  if (others > 0) return `La compartís con ${others === 1 ? 'una persona' : `${others} personas`}`;
+  return pantry.invites?.length ? 'Invitaste a alguien que todavía no entró' : 'Por ahora la ves solo vos';
+}
+
+function notifyStatus(text, kind = '') {
+  const status = $('#notify-status');
+  status.textContent = text;
+  status.className = `notify-status hint${kind ? ` ${kind}` : ''}`;
+  status.hidden = !text;
+}
+
+async function renderNotify() {
+  const prefs = push.prefs();
+  const main = $('#notify-main');
+  const permission = await push.permission().catch(() => 'unsupported');
+  main.disabled = permission === 'unsupported';
+  main.setAttribute('aria-checked', String(prefs.on && permission === 'granted'));
+  $('#notify-denied').hidden = true;
+  if (permission === 'unsupported') {
+    notifyStatus(db.demoMode ? 'En modo de prueba no hay notificaciones: probalas con tu cuenta.'
+      : 'Las notificaciones llegan a la app de Android: activalas desde el celular. Desde acá igual les avisás a las demás lo que hacés.');
+  } else if (prefs.on && permission !== 'granted') {
+    notifyStatus('Android no deja que LP Gamp muestre notificaciones. Para recibirlas:', 'warn');
+    $('#notify-denied').hidden = false;
+  } else {
+    notifyStatus('');
+  }
+  $('#notify-types').replaceChildren(...NOTIFY_TYPES.map((type) => switchRow(type.label, type.hint, prefs.types[type.key],
+    (on) => push.update({ types: { ...push.prefs().types, [type.key]: on } }))));
+  const list = pantries();
+  $('#notify-pantries').replaceChildren(...list.map((pantry) => switchRow(pantry.name,
+    sharedWith(pantry),
+    !prefs.off.includes(pantry.id),
+    (on) => {
+      const off = push.prefs().off.filter((id) => id !== pantry.id);
+      return push.update({ off: on ? off : [...off, pantry.id] });
+    })));
+  const dim = !(prefs.on && permission === 'granted');
+  $('#notify-types').classList.toggle('off', dim);
+  $('#notify-pantries').classList.toggle('off', dim);
+}
+
+$('#open-notify').addEventListener('click', () => {
+  renderNotify();
+  openDialog($('#notify-dialog'));
+});
+
+$('#notify-main').addEventListener('click', async () => {
+  const main = $('#notify-main');
+  const turnOn = main.getAttribute('aria-checked') !== 'true';
+  main.disabled = true;
+  try {
+    if (turnOn) {
+      notifyStatus('Activando…');
+      const result = await push.enable();
+      if (result === 'denied') {
+        await push.update({ on: true }); // queda pedida: al dar el permiso en Android, se activa sola al volver
+        await renderNotify();
+        return;
+      }
+      showToast('Notificaciones activadas.');
+    } else {
+      await push.disable();
+      showToast('Notificaciones apagadas en este celular.');
+    }
+    await renderNotify();
+  } catch (error) {
+    await renderNotify();
+    notifyStatus(`No se pudo: ${error.message ?? error}`, 'warn');
+  } finally {
+    main.disabled = !push.canReceive();
+    renderNotifySummary();
+  }
+});
+
+// Volver de los Ajustes de Android con el permiso dado: se activan solas.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !push.canReceive() || !push.waitingPermission()) return;
+  if ((await push.permission()) !== 'granted') return;
+  await push.enable().catch(() => {});
+  if ($('#notify-dialog').open) renderNotify();
+});
+
+/** Se tocó una notificación: abre la alacena (o la invitación, que se ve arriba de todo). */
+function openFromNotification({ tipo, alacena } = {}) {
+  for (const dialog of [...dialogStack].reverse()) dialog.close();
+  if (tipo === 'invitacion') {
+    showTab('pantry');
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (alacena && pantryById(alacena)) selectPantry(alacena);
+  showTab('pantry');
+}
 
 // ---------- Conectar un asistente de IA ----------
 
@@ -2176,6 +2304,7 @@ db.start(async (signedIn) => {
   $('#demo-banner').hidden = !user.demo;
   showView('app');
   showTab(tab);
+  push.start(openFromNotification).catch((error) => console.error('Notificaciones', error));
   if (!appStarted) {
     appStarted = true;
     (async () => {

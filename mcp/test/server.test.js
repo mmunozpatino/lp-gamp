@@ -123,13 +123,13 @@ test('login completo y herramientas por MCP', async () => {
   assert.equal((await mcp(access, { jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
 
   const list = await (await mcp(access, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  assert.ok(list.result.tools.some((t) => t.name === 'sumar_compra'));
+  assert.ok(list.result.tools.some((t) => t.name === 'add_purchase'));
 
   const calls = [];
   const response = await call('/mcp', {
     method: 'POST',
     headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'descontar_uso', arguments: { producto: 'leche' } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'record_usage', arguments: { product: 'leche' } } }),
   }, calls);
   const used = await response.json();
   assert.equal(used.result.isError, undefined);
@@ -144,7 +144,7 @@ test('login completo y herramientas por MCP', async () => {
     }],
   });
 
-  const unknown = await (await mcp(access, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'ver_stock', arguments: { alacena: 'Playa' } } })).json();
+  const unknown = await (await mcp(access, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_stock', arguments: { pantry: 'Playa' } } })).json();
   assert.equal(unknown.result.isError, true);
   assert.match(unknown.result.content[0].text, /No hay una alacena "Playa"/);
 
