@@ -23,7 +23,7 @@ export class ToolError extends Error {}
 // Las anotaciones van completas: Gemini toma la que falta como la más peligrosa (que borra).
 const PANTRY_ARG = {
   type: 'string',
-  description: 'Nombre (o id) de la alacena, por ejemplo "Casa" u "Oficina". Se puede omitir si la persona tiene una sola; si tiene varias y no dice cuál, preguntale o usá listar_alacenas.',
+  description: 'Nombre (o id) de la alacena, por ejemplo "Casa" u "Oficina". Se puede omitir si la persona tiene una sola; si tiene varias y no dice cuál, preguntale o usá list_pantries.',
 };
 const QTY_ARG = {
   type: 'integer', minimum: 1, maximum: MAX_UNITS,
@@ -31,7 +31,7 @@ const QTY_ARG = {
 };
 const BARCODE_ARG = {
   type: 'string',
-  description: 'El código de barras (EAN/UPC, solo números), si se tiene. Ejemplo: "7790742656018". Si no se conoce, va solo "producto".',
+  description: 'El código de barras (EAN/UPC, solo números), si se tiene. Ejemplo: "7790742656018". Si no se conoce, va solo "product".',
 };
 const BRAND_ARG = {
   type: 'string',
@@ -42,94 +42,94 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: fal
 
 export const TOOLS = [
   {
-    name: 'listar_alacenas',
+    name: 'list_pantries',
     title: 'Listar alacenas',
     description: 'Lista las alacenas de LP Gamp de la persona (por ejemplo "Casa" y "Oficina"): nombre, id, con quién se comparten y cuántos productos hay, cuántos quedan poco y cuántos están sin stock. Usala para saber qué alacenas hay antes de elegir una. Ejemplos: "¿qué alacenas tengo?", "¿con quién comparto la de la oficina?".',
     inputSchema: { type: 'object', properties: {} },
     annotations: READ,
   },
   {
-    name: 'ver_stock',
+    name: 'get_stock',
     title: 'Ver el stock',
-    description: 'Muestra cuántas unidades hay de cada producto de una alacena, agrupado por categoría, y cuántas son de cada marca. Con filtro "queda_poco" trae lo que está en el mínimo o sin stock, y con "sin_stock" solo lo que se terminó. Ejemplos: "¿qué hay en la alacena?" → filtro "todo"; "¿qué se está por terminar?" → "queda_poco"; "¿qué no hay?" → "sin_stock"; "¿cuántos lácteos hay?" → buscar "lácteos".',
+    description: 'Muestra cuántas unidades hay de cada producto de una alacena, agrupado por categoría, y cuántas son de cada marca. Con filter "low_stock" trae lo que está en el mínimo o sin stock, y con "out_of_stock" solo lo que se terminó. Ejemplos: "¿qué hay en la alacena?" → filter "all"; "¿qué se está por terminar?" → "low_stock"; "¿qué no hay?" → "out_of_stock"; "¿cuántos lácteos hay?" → query "lácteos".',
     inputSchema: {
       type: 'object',
       properties: {
-        alacena: PANTRY_ARG,
-        filtro: {
-          type: 'string', enum: ['todo', 'queda_poco', 'sin_stock'],
-          description: 'Qué productos mostrar: "todo" (si no se dice), "queda_poco" (en el mínimo o sin stock) o "sin_stock".',
+        pantry: PANTRY_ARG,
+        filter: {
+          type: 'string', enum: ['all', 'low_stock', 'out_of_stock'],
+          description: 'Qué productos mostrar: "all" (si no se dice), "low_stock" (en el mínimo o sin stock) o "out_of_stock".',
         },
-        buscar: { type: 'string', description: 'Opcional: palabras del nombre, la categoría o un código de barras. Ejemplo: "fideos".' },
+        query: { type: 'string', description: 'Opcional: palabras del nombre, la categoría o un código de barras. Ejemplo: "fideos".' },
       },
     },
     annotations: READ,
   },
   {
-    name: 'buscar_producto',
+    name: 'search_product',
     title: 'Buscar un producto',
-    description: 'Busca un producto en todas las alacenas (o en una) y dice cuántas unidades hay en cada una y de qué marcas. El producto es el tipo: "leche La Serenísima" encuentra Leche. Ejemplos: "¿queda yerba?" → texto "yerba"; "¿cuánto arroz hay en Casa?" → texto "arroz", alacena "Casa".',
+    description: 'Busca un producto en todas las alacenas (o en una) y dice cuántas unidades hay en cada una y de qué marcas. El producto es el tipo: "leche La Serenísima" encuentra Leche. Ejemplos: "¿queda yerba?" → query "yerba"; "¿cuánto arroz hay en Casa?" → query "arroz", pantry "Casa".',
     inputSchema: {
       type: 'object',
       properties: {
-        texto: { type: 'string', description: 'Nombre, parte del nombre o código de barras. Ejemplo: "café".' },
-        alacena: { ...PANTRY_ARG, description: 'Opcional: nombre (o id) de la alacena donde buscar. Si no se da, busca en todas.' },
+        query: { type: 'string', description: 'Nombre, parte del nombre o código de barras. Ejemplo: "café".' },
+        pantry: { ...PANTRY_ARG, description: 'Opcional: nombre (o id) de la alacena donde buscar. Si no se da, busca en todas.' },
       },
-      required: ['texto'],
+      required: ['query'],
     },
     annotations: READ,
   },
   {
-    name: 'sumar_compra',
+    name: 'add_purchase',
     title: 'Sumar lo que se compró',
-    description: 'Suma unidades a un producto de la alacena porque se compró. El producto es el tipo, sin la marca ("Yerba Playadito 1 kg" es Yerba); si se dice la marca, va en "marca" y se suma a esa marca (si no, queda sin marca; con código de barras, la marca de ese código). Si el producto no existe, lo da de alta con su categoría. Hace falta "producto" o "codigo_de_barras". Llamala una vez por producto. Ejemplos: "compré 2 leches" → producto "leche", cantidad 2; "traje un paquete de fideos Matarazzo para la oficina" → producto "fideos", marca "Matarazzo", cantidad 1, alacena "Oficina".',
+    description: 'Suma unidades a un producto de la alacena porque se compró. El producto es el tipo, sin la marca ("Yerba Playadito 1 kg" es Yerba); si se dice la marca, va en "brand" y se suma a esa marca (si no, queda sin marca; con código de barras, la marca de ese código). Si el producto no existe, lo da de alta con su categoría. Hace falta "product" o "barcode". Llamala una vez por producto. Ejemplos: "compré 2 leches" → product "leche", quantity 2; "traje un paquete de fideos Matarazzo para la oficina" → product "fideos", brand "Matarazzo", quantity 1, pantry "Oficina".',
     inputSchema: {
       type: 'object',
       properties: {
-        producto: { type: 'string', description: 'Qué se compró. Ejemplo: "leche" o "yerba".' },
-        marca: BRAND_ARG,
-        codigo_de_barras: BARCODE_ARG,
-        cantidad: QTY_ARG,
-        alacena: PANTRY_ARG,
+        product: { type: 'string', description: 'Qué se compró. Ejemplo: "leche" o "yerba".' },
+        brand: BRAND_ARG,
+        barcode: BARCODE_ARG,
+        quantity: QTY_ARG,
+        pantry: PANTRY_ARG,
       },
     },
     annotations: WRITE,
   },
   {
-    name: 'descontar_uso',
+    name: 'record_usage',
     title: 'Descontar lo que se usó',
-    description: 'Resta unidades de un producto de la alacena porque se usó, se abrió o se terminó. Nunca queda en negativo. Hace falta "producto" o "codigo_de_barras". Si el producto tiene stock de varias marcas y no se dice cuál, responde con las marcas para preguntarle a la persona y volver a llamarla con "marca". Llamala una vez por producto. Ejemplos: "usé una lata de tomate" → producto "tomate", cantidad 1; "se terminaron los 3 yogures" → producto "yogur", cantidad 3; "abrí la leche Ilolay" → producto "leche", marca "Ilolay".',
+    description: 'Resta unidades de un producto de la alacena porque se usó, se abrió o se terminó. Nunca queda en negativo. Hace falta "product" o "barcode". Si el producto tiene stock de varias marcas y no se dice cuál, responde con las marcas para preguntarle a la persona y volver a llamarla con "brand". Llamala una vez por producto. Ejemplos: "usé una lata de tomate" → product "tomate", quantity 1; "se terminaron los 3 yogures" → product "yogur", quantity 3; "abrí la leche Ilolay" → product "leche", brand "Ilolay".',
     inputSchema: {
       type: 'object',
       properties: {
-        producto: { type: 'string', description: 'Qué se usó. Ejemplo: "leche".' },
-        marca: BRAND_ARG,
-        codigo_de_barras: BARCODE_ARG,
-        cantidad: QTY_ARG,
-        alacena: PANTRY_ARG,
+        product: { type: 'string', description: 'Qué se usó. Ejemplo: "leche".' },
+        brand: BRAND_ARG,
+        barcode: BARCODE_ARG,
+        quantity: QTY_ARG,
+        pantry: PANTRY_ARG,
       },
     },
     annotations: WRITE,
   },
   {
-    name: 'ver_lista_del_super',
+    name: 'get_shopping_list',
     title: 'Ver la lista del super',
     description: 'Muestra la lista del super en curso de una alacena (qué hay que comprar, qué ya está en el carrito y cuánto se gastó) y lo que falta en la alacena y todavía no está en la lista. Ejemplos: "¿qué tengo que comprar?", "¿qué me falta anotar en la lista?".',
-    inputSchema: { type: 'object', properties: { alacena: PANTRY_ARG } },
+    inputSchema: { type: 'object', properties: { pantry: PANTRY_ARG } },
     annotations: READ,
   },
   {
-    name: 'agregar_a_la_lista',
+    name: 'add_to_shopping_list',
     title: 'Agregar a la lista del super',
-    description: 'Agrega un producto a la lista del super en curso de la alacena (si no hay una, la empieza). Si ya estaba en la lista, suma la cantidad. No cambia el stock. Llamala una vez por producto. Ejemplos: "anotá 2 leches en la lista" → producto "leche", cantidad 2; "agregá café a la lista de la oficina" → producto "café", alacena "Oficina".',
+    description: 'Agrega un producto a la lista del super en curso de la alacena (si no hay una, la empieza). Si ya estaba en la lista, suma la cantidad. No cambia el stock. Llamala una vez por producto. Ejemplos: "anotá 2 leches en la lista" → product "leche", quantity 2; "agregá café a la lista de la oficina" → product "café", pantry "Oficina".',
     inputSchema: {
       type: 'object',
       properties: {
-        producto: { type: 'string', description: 'Qué hay que comprar. Ejemplo: "pan lactal".' },
-        cantidad: QTY_ARG,
-        alacena: PANTRY_ARG,
+        product: { type: 'string', description: 'Qué hay que comprar. Ejemplo: "pan lactal".' },
+        quantity: QTY_ARG,
+        pantry: PANTRY_ARG,
       },
-      required: ['producto'],
+      required: ['product'],
     },
     annotations: WRITE,
   },
@@ -197,12 +197,12 @@ function listPantries(data) {
 }
 
 function showStock(data, args) {
-  const pantry = pickPantry(data, args.alacena);
-  const filter = { queda_poco: 'low', sin_stock: 'out' }[args.filtro] ?? 'all';
-  const items = filterItems(itemsOf(data, pantry.id), { query: args.buscar ?? '', filter });
+  const pantry = pickPantry(data, args.pantry);
+  const filter = { low_stock: 'low', out_of_stock: 'out' }[args.filter] ?? 'all';
+  const items = filterItems(itemsOf(data, pantry.id), { query: args.query ?? '', filter });
   const summary = summaryOf(itemsOf(data, pantry.id));
   const head = `${pantry.name}: ${summary.total} productos · ${summary.low} quedan poco · ${summary.out} sin stock`;
-  if (!items.length) return `${head}\n\nNo hay productos${filter === 'all' && !args.buscar ? '' : ' con ese filtro'}.`;
+  if (!items.length) return `${head}\n\nNo hay productos${filter === 'all' && !args.query ? '' : ' con ese filtro'}.`;
   const groups = groupByCategory(items).map(({ category, items: list }) => `${category}\n${list.map(itemLine).join('\n')}`);
   return `${head}\n\n${groups.join('\n\n')}`;
 }
@@ -223,22 +223,22 @@ function search(data, text, pantries) {
 }
 
 function searchProduct(data, args) {
-  const text = String(args.texto ?? '').trim();
+  const text = String(args.query ?? '').trim();
   if (!text) throw new ToolError('Decime qué producto buscar.');
-  const pantries = args.alacena ? [pickPantry(data, args.alacena)] : data.pantries;
+  const pantries = args.pantry ? [pickPantry(data, args.pantry)] : data.pantries;
   const found = search(data, text, pantries);
   if (!found.length) return `No encontré "${text}" en ${pantries.length === 1 ? pantries[0].name : 'ninguna alacena'}.`;
   return found.slice(0, 40).map(({ pantry, item }) => `${itemLine(item).slice(2)} — en ${pantry.name}`).join('\n');
 }
 
-const isNoBrand = (text) => ['sin marca', 'ninguna', 'no tiene'].includes(normalize(text));
+const isNoBrand = (text) => ['sin marca', 'ninguna', 'no tiene', 'no brand', 'none'].includes(normalize(text));
 
 /**
  * La marca que dijo (`marca`): { key, name }, { key: null } si dijo "sin marca", o null si no dijo. Si el producto ya
  * tiene una marca parecida, la de ese producto.
  */
 function namedBrand(args, product) {
-  const text = cleanBrand(args.marca);
+  const text = cleanBrand(args.brand);
   if (!text) return null;
   if (isNoBrand(text)) return { key: null, name: NO_BRAND };
   const key = brandKey(text);
@@ -251,9 +251,9 @@ function namedBrand(args, product) {
  * `codeBrand`, la marca del código ({ key, name }), si se sabe.
  */
 async function resolveProduct(data, pantry, args, lookup) {
-  const code = args.codigo_de_barras ? cleanBarcode(args.codigo_de_barras) : null;
-  if (args.codigo_de_barras && !code) throw new ToolError(`"${args.codigo_de_barras}" no parece un código de barras.`);
-  const named = String(args.producto ?? '').trim();
+  const code = args.barcode ? cleanBarcode(args.barcode) : null;
+  if (args.barcode && !code) throw new ToolError(`"${args.barcode}" no parece un código de barras.`);
+  const named = String(args.product ?? '').trim();
   if (!code && !named) throw new ToolError('Decime qué producto (el nombre o el código de barras).');
   if (code) {
     const here = findByBarcode(data, code, pantry.id);
@@ -289,8 +289,8 @@ function brandWrite(write, item, brand, n, code) {
 const brandList = (product) => useChoices(product).map((c) => `${c.name} (${c.units})`).join(', ');
 
 async function addPurchase(store, data, args, lookup) {
-  const pantry = pickPantry(data, args.alacena);
-  const qty = quantity(args.cantidad);
+  const pantry = pickPantry(data, args.pantry);
+  const qty = quantity(args.quantity);
   const { item, code, name, other, byCode, codeBrand } = await resolveProduct(data, pantry, args, lookup);
   const path = (id) => `pantries/${pantry.id}/items/${id}`;
   // La marca que dijo; si no, la del código; si no, sin marca.
@@ -304,7 +304,7 @@ async function addPurchase(store, data, args, lookup) {
     const detail = brandsText(after);
     return `${label(item.name)} en ${pantry.name}: +${qty}, ahora hay ${unitsText(result.units)}${detail ? ` (${detail})` : ''}.`;
   }
-  if (!name) throw new ToolError(`No conozco el código ${code}. Decime qué producto es (con "producto") y lo doy de alta.`);
+  if (!name) throw new ToolError(`No conozco el código ${code}. Decime qué producto es (con "product") y lo doy de alta.`);
   // Alta como en la app: de otra alacena se copia el nombre y la categoría; si no, el tipo sin la marca.
   const type = typeOf(name);
   const finalName = other ? other.name : cleanName(type?.name ?? name);
@@ -317,8 +317,8 @@ async function addPurchase(store, data, args, lookup) {
 }
 
 async function useUnits(store, data, args, lookup) {
-  const pantry = pickPantry(data, args.alacena);
-  const qty = quantity(args.cantidad);
+  const pantry = pickPantry(data, args.pantry);
+  const qty = quantity(args.quantity);
   const { item, code, byCode, name, codeBrand } = await resolveProduct(data, pantry, args, lookup);
   if (!item) {
     const similar = name ? search(data, name, [pantry]).map(({ item: i }) => i.product.name) : [];
@@ -335,7 +335,7 @@ async function useUnits(store, data, args, lookup) {
   if (!brand) {
     const choices = useChoices(item);
     if (codeBrand || choices.length <= 1) brand = codeBrand ?? choices[0] ?? { key: null };
-    else throw new ToolError(`Hay ${item.name} de varias marcas en ${pantry.name}: ${brandList(item)}. ¿De cuál se usó? Volvé a llamar con "marca" (o "sin marca").`);
+    else throw new ToolError(`Hay ${item.name} de varias marcas en ${pantry.name}: ${brandList(item)}. ¿De cuál se usó? Volvé a llamar con "brand" (o "sin marca").`);
   }
   // Si de esa marca no hay (por ejemplo, se escaneó una que figura en 0), sale de lo sin marca o de la que más hay.
   const key = useFrom(item, brand.key ?? null);
@@ -359,7 +359,7 @@ async function useUnits(store, data, args, lookup) {
 }
 
 function showList(data, args) {
-  const pantry = pickPantry(data, args.alacena);
+  const pantry = pickPantry(data, args.pantry);
   const list = openList(data, pantry.id);
   const parts = [];
   const inList = new Set();
@@ -384,9 +384,9 @@ function showList(data, args) {
 }
 
 async function addToList(store, data, args) {
-  const pantry = pickPantry(data, args.alacena);
-  const qty = quantity(args.cantidad);
-  const named = String(args.producto ?? '').trim();
+  const pantry = pickPantry(data, args.pantry);
+  const qty = quantity(args.quantity);
+  const named = String(args.product ?? '').trim();
   if (!named) throw new ToolError('Decime qué agregar a la lista.');
   const product = findSame(data, named, pantry.id);
   const name = product?.name ?? cleanName(named);
@@ -418,16 +418,16 @@ export async function runTool(name, args, store, { lookup = async () => null } =
   const input = args ?? {};
   const pantryOfList = async () => {
     const base = await loadData(store);
-    return loadData(store, { listsOf: pickPantry(base, input.alacena).id });
+    return loadData(store, { listsOf: pickPantry(base, input.pantry).id });
   };
   switch (name) {
-    case 'listar_alacenas': return listPantries(await loadData(store));
-    case 'ver_stock': return showStock(await loadData(store), input);
-    case 'buscar_producto': return searchProduct(await loadData(store), input);
-    case 'sumar_compra': return addPurchase(store, await loadData(store), input, lookup);
-    case 'descontar_uso': return useUnits(store, await loadData(store), input, lookup);
-    case 'ver_lista_del_super': return showList(await pantryOfList(), input);
-    case 'agregar_a_la_lista': return addToList(store, await pantryOfList(), input);
+    case 'list_pantries': return listPantries(await loadData(store));
+    case 'get_stock': return showStock(await loadData(store), input);
+    case 'search_product': return searchProduct(await loadData(store), input);
+    case 'add_purchase': return addPurchase(store, await loadData(store), input, lookup);
+    case 'record_usage': return useUnits(store, await loadData(store), input, lookup);
+    case 'get_shopping_list': return showList(await pantryOfList(), input);
+    case 'add_to_shopping_list': return addToList(store, await pantryOfList(), input);
     default: throw new ToolError(`No existe la herramienta ${name}.`);
   }
 }

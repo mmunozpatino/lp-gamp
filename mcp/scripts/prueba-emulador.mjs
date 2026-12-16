@@ -80,16 +80,16 @@ async function connect(who) {
 }
 
 const tool = await connect(yo);
-assert.match((await tool('listar_alacenas')).text, /Casa/);
-assert.doesNotMatch((await tool('listar_alacenas')).text, /De otro/);
-assert.match((await tool('sumar_compra', { producto: 'Leche La Serenísima 1 L', cantidad: 3 })).text, /ahora hay 5/);
-assert.match((await tool('descontar_uso', { producto: 'leche' })).text, /quedan 4/);
-assert.match((await tool('sumar_compra', { producto: 'Fideos Lucchetti tirabuzón', cantidad: 2 })).text, /lo di de alta en Almacén/);
-assert.match((await tool('ver_stock', { filtro: 'sin_stock' })).text, /Yerba/);
-assert.match((await tool('agregar_a_la_lista', { producto: 'yerba', cantidad: 2 })).text, /Empecé una lista/);
-assert.match((await tool('agregar_a_la_lista', { producto: 'yerba' })).text, /ahora 3/);
-assert.match((await tool('ver_lista_del_super')).text, /Yerba × 3/);
-assert.match((await tool('buscar_producto', { texto: 'fideos' })).text, /Fideos: 2 unidades — en Casa/);
+assert.match((await tool('list_pantries')).text, /Casa/);
+assert.doesNotMatch((await tool('list_pantries')).text, /De otro/);
+assert.match((await tool('add_purchase', { product: 'Leche La Serenísima 1 L', quantity: 3 })).text, /ahora hay 5/);
+assert.match((await tool('record_usage', { product: 'leche' })).text, /quedan 4/);
+assert.match((await tool('add_purchase', { product: 'Fideos Lucchetti tirabuzón', quantity: 2 })).text, /lo di de alta en Almacén/);
+assert.match((await tool('get_stock', { filter: 'out_of_stock' })).text, /Yerba/);
+assert.match((await tool('add_to_shopping_list', { product: 'yerba', quantity: 2 })).text, /Empecé una lista/);
+assert.match((await tool('add_to_shopping_list', { product: 'yerba' })).text, /ahora 3/);
+assert.match((await tool('get_shopping_list')).text, /Yerba × 3/);
+assert.match((await tool('search_product', { query: 'fideos' })).text, /Fideos: 2 unidades — en Casa/);
 
 // Lo que quedó en Firestore: sumas, no totales; y el producto nuevo como lo crearía la app.
 const items = await asYo.list('pantries/casa/items');
@@ -101,13 +101,13 @@ assert.deepEqual({ ...fideos, id: undefined, createdAt: undefined }, { id: undef
 
 // Ella está invitada pero no aceptó: no ve nada. Al aceptar, ve Casa.
 const toolElla = await connect(ella);
-assert.match((await toolElla('listar_alacenas')).text, /Todavía no tenés alacenas/);
+assert.match((await toolElla('list_pantries')).text, /Todavía no tenés alacenas/);
 await firestore(config, ella.idToken).commit([{ path: 'pantries/casa', update: { members: [yo.uid, ella.uid], invites: [], [`people.${ella.uid}`]: { name: 'Ella', email: ella.email } } }]);
-assert.match((await toolElla('descontar_uso', { producto: 'leche' })).text, /quedan 3/);
+assert.match((await toolElla('record_usage', { product: 'leche' })).text, /quedan 3/);
 
 // Otra persona no puede tocar Casa aunque sepa el id: las reglas no la dejan.
 await assert.rejects(asOtro.commit([{ path: 'pantries/casa/items/leche', increments: { units: 10 } }]), (error) => error.status === 403);
 const toolOtro = await connect(otro);
-assert.equal((await toolOtro('ver_stock', { alacena: 'casa' })).error, true);
+assert.equal((await toolOtro('get_stock', { pantry: 'casa' })).error, true);
 
 console.log('\nTodo bien contra el emulador.');

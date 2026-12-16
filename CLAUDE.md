@@ -114,12 +114,14 @@ mismo login de Firebase que la app, y habla con Firestore con el token de esa pe
 la página de login dice a qué sitio conecta.
 - En la app: Ajustes > "Conectar con asistentes de IA" abre `#agent-dialog`: la dirección (Copiar y Compartir) y la guía para Gemini, Claude u otro asistente. Se muestra cuando
   `AGENT_CONNECTOR_URL` (en `ui/app.js`) tiene la dirección del servidor publicado, terminada en `/mcp`.
-- Herramientas: `listar_alacenas`, `ver_stock` (filtros queda poco / sin stock), `buscar_producto`, `sumar_compra`,
-  `descontar_uso`, `ver_lista_del_super`, `agregar_a_la_lista`. Usan `ui/pantry.js` (el producto es el tipo:
-  `findSame`/`typeOf`) y escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0. Marcas:
-  `ver_stock` y `buscar_producto` muestran el desglose; `sumar_compra` y `descontar_uso` aceptan `marca` (o "sin
-  marca"); con código, la marca del código. Sin marca, sumar va a sin marca y descontar, si hay stock de varias,
-  responde con las marcas para que el asistente pregunte.
+- Herramientas (nombres y parámetros en inglés, decisión de la usuaria 2026-12-16; descripciones, ejemplos y respuestas
+  en castellano): `list_pantries`, `get_stock` (`filter`: `all` / `low_stock` / `out_of_stock`), `search_product`,
+  `add_purchase`, `record_usage`, `get_shopping_list`, `add_to_shopping_list`. Parámetros: `pantry`, `product`,
+  `brand`, `barcode`, `quantity`, `query`. Usan `ui/pantry.js` (el producto es el tipo: `findSame`/`typeOf`) y
+  escriben sumas (`increment`) como la app; si queda en negativo, lo vuelve a 0. Marcas: `get_stock` y
+  `search_product` muestran el desglose; `add_purchase` y `record_usage` aceptan `brand` (o "sin marca"); con
+  código, la marca del código. Sin marca, sumar va a sin marca y descontar, si hay stock de varias, responde con las
+  marcas para que el asistente pregunte.
 - No guarda nada: los tokens que recibe el asistente llevan cifrado (clave `SECRET`, solo en Cloudflare) el ID token y el
   token de sesión de Firebase. Cambiar `SECRET` desconecta a todos (tienen que volver a conectar).
 - La configuración de Firebase sale de `ui/firebase-config.js`: sin ella, el servidor no anda.

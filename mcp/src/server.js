@@ -23,8 +23,8 @@ const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05
 
 const INSTRUCTIONS = `LP Gamp lleva el stock de las alacenas de la casa (cuántas unidades hay de cada producto). Cada persona ve solo
 las alacenas que comparte. La marca no importa: "Leche La Serenísima" y "Leche" son el mismo producto. Usá
-sumar_compra cuando la persona compró algo y descontar_uso cuando usó o se terminó algo. Si tiene varias alacenas y no
-dice cuál, preguntale (o usá listar_alacenas). Respondé en el idioma de la persona.`;
+add_purchase cuando la persona compró algo y record_usage cuando usó o se terminó algo. Si tiene varias alacenas y no
+dice cuál, preguntale (o usá list_pantries). Respondé en el idioma de la persona.`;
 
 /** La configuración de Firebase: la de la app, o la de los emuladores para probar. */
 export function firebaseFor(env, base = firebaseConfig) {
