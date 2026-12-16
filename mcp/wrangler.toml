@@ -7,3 +7,15 @@ workers_dev = true
 
 [observability]
 enabled = true
+
+# Notificaciones push (src/push.js): cada minuto se mandan las ráfagas que ya terminaron.
+[triggers]
+crons = ["* * * * *"]
+
+# La base de las notificaciones (celulares y eventos que esperan). Se crea una vez con
+# `npx wrangler d1 create lp-gamp-push`; pegá acá el database_id que da y sacale el # a estas cuatro líneas.
+# Sin ella, el servidor de asistentes anda igual y las notificaciones no.
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "lp-gamp-push"
+# database_id = "PEGAR-ACA"

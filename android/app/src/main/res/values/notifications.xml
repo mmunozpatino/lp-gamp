@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El color de las notificaciones: el violeta de LP Gamp. -->
+    <color name="notification_color">#5B2FE0</color>
+</resources>

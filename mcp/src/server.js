@@ -4,9 +4,12 @@
 //   /.well-known/oauth-protected-resource    dónde se entra
 //   /.well-known/oauth-authorization-server  el login (OAuth 2.1 con PKCE y registro de clientes)
 //   /register, /authorize, /token            ver oauth.js
+//   /push/...                                las notificaciones push de la app (ver push.js)
 //
 // Variables (wrangler.toml y `wrangler secret put SECRET`):
 //   SECRET                    clave para cifrar códigos y tokens (secreta, solo en Cloudflare)
+//   FCM_SERVICE_ACCOUNT       la clave (JSON) de la cuenta de servicio que manda las notificaciones (secreta)
+//   DB                        la base D1 de las notificaciones (celulares y eventos que esperan)
 //   FIREBASE_AUTH_EMULATOR, FIRESTORE_EMULATOR  host:puerto de los emuladores, solo para probar
 // La configuración de Firebase sale de ui/firebase-config.js, la misma de la app.
 
@@ -15,6 +18,7 @@ import { FirestoreError, firestore } from './firestore.js';
 import {
   authorizationServerMetadata, authorizeFinish, authorizePage, bearer, protectedResourceMetadata, register, token,
 } from './oauth.js';
+import { handlePush } from './push.js';
 import { TOOLS, ToolError, runTool } from './tools.js';
 import { brandFromOpenFoodFacts, nameFromOpenFoodFacts } from '../../ui/pantry.js';
 
@@ -135,7 +139,7 @@ async function handleMcp(request, env, origin, deps) {
 
 /** El servidor entero. `deps` es para los tests (fetch, Open Food Facts, configuración). */
 export async function handle(request, env, deps = {}) {
-  const options = { fetch: deps.fetch ?? fetch, lookup: deps.lookup ?? lookupOpenFoodFacts, firebaseConfig: 'firebaseConfig' in deps ? deps.firebaseConfig : firebaseConfig };
+  const options = { fetch: deps.fetch ?? fetch, now: deps.now ?? Date.now, lookup: deps.lookup ?? lookupOpenFoodFacts, firebaseConfig: 'firebaseConfig' in deps ? deps.firebaseConfig : firebaseConfig };
   const url = new URL(request.url);
   const origin = url.origin;
   const firebase = firebaseFor(env, options.firebaseConfig);
@@ -159,6 +163,10 @@ export async function handle(request, env, deps = {}) {
     case '/token':
       if (!firebase) return json({ error: 'Falta la configuración de Firebase del servidor.' }, 503);
       return request.method === 'POST' ? token(request, env.SECRET, firebase, options.fetch) : json({ error: 'Usá POST.' }, 405);
+    case '/push/dispositivo':
+    case '/push/borrar':
+    case '/push/eventos':
+      return handlePush(request, env, firebase, options, cors);
     default:
       return json({ error: 'No existe.' }, 404);
   }
