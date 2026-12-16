@@ -20,6 +20,8 @@ const KEYS = {
 };
 /** Cada cuánto se busca una versión nueva. */
 const UPDATE_EVERY = 6 * 60 * 60 * 1000;
+/** Al volver a la app (Android la deja abierta detrás) se busca de nuevo, pero no más seguido que esto. */
+const UPDATE_ON_RETURN = 2 * 60 * 1000;
 /** Mismo código leído otra vez antes de esto: es la misma lectura, no otra unidad. */
 const SAME_CODE_MS = 1800;
 
@@ -2174,7 +2176,7 @@ async function checkUpdates({ manual = false } = {}) {
       availableTag = tag;
       $('#install-update').hidden = false;
       setUpdateStatus(`Hay una versión nueva: ${versionOf(tag)}.`);
-      if (manual || load(KEYS.dismissed) !== tag) showUpdateDialog(tag, notes);
+      if (!$('#update-dialog').open && (manual || load(KEYS.dismissed) !== tag)) showUpdateDialog(tag, notes);
     } else {
       availableTag = null;
       $('#install-update').hidden = true;
@@ -2378,5 +2380,5 @@ db.start(async (signedIn) => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && buildInfo && Date.now() - lastUpdateCheck > UPDATE_EVERY) checkUpdates();
+  if (document.visibilityState === 'visible' && buildInfo && Date.now() - lastUpdateCheck > UPDATE_ON_RETURN) checkUpdates();
 });
