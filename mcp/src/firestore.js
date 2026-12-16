@@ -82,6 +82,16 @@ export function firestore(config, idToken, fetchImpl = fetch) {
       return rows.filter((row) => row.document).map((row) => toDoc(row.document));
     },
 
+    /** Un documento ("pantries/x"), o null si no existe. */
+    async get(path) {
+      try {
+        return toDoc(await call(`${root}/${path}`));
+      } catch (error) {
+        if (error instanceof FirestoreError && error.status === 404) return null;
+        throw error;
+      }
+    },
+
     /** Todos los documentos de una colección ("pantries/x/items"). */
     async list(path) {
       const docs = [];

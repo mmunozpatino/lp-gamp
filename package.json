@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor-firebase/messaging": "^8.7.0",
     "@capacitor-mlkit/barcode-scanning": "^8.2.2",
     "@capacitor/android": "^8.6.0",
     "@capacitor/cli": "^8.6.0",
