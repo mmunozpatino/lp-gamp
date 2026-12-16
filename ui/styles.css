@@ -760,9 +760,10 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .share-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  width: 40px;
   height: 40px;
-  padding: 0 14px 0 11px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
   background: var(--accent-soft);
@@ -770,8 +771,8 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
   font-weight: 700;
   font-size: 0.86rem;
 }
-.share-button .si { width: 18px; height: 18px; }
-.share-button.with-people { gap: 0; height: 44px; padding: 0; background: transparent; }
+.share-button .si { width: 20px; height: 20px; }
+.share-button.with-people { width: auto; height: 44px; background: transparent; }
 .share-button.with-people .avatar + .avatar { margin-left: -10px; }
 .avatar.add { background: var(--accent); color: var(--on-accent); }
 .avatar.add .si { width: 15px; height: 15px; stroke-width: 2.6; }
