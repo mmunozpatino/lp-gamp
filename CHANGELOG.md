@@ -3,6 +3,16 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.20 (2026-12-16)
+
+- Lista del super: la cantidad con − y +, y el total de cada renglón (#14)
+
+  En la lista en curso, cada producto tiene en una fila el precio por unidad y la cantidad con el mismo − y + de Alacena (la opción C del diseño). Abajo, en letra chica, el precio de la vez anterior ("Antes $ …" o "Primera vez") y, debajo de la cantidad, el total del renglón cuando ya tiene precio.
+
+  - La cantidad no baja de 1; para sacar un producto sigue estando tocar el nombre y poner 0. - Probado en el navegador a 390×844, en claro y en oscuro.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.19 (2026-12-16)
 
 - La versión web se vuelve a publicar con cada versión nueva (#12)
