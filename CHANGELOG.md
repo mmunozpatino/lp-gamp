@@ -3,6 +3,20 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.19 (2026-12-16)
+
+- La versión web se vuelve a publicar con cada versión nueva (#12)
+
+  Al publicar la web, si GitHub todavía no ve los archivos recién subidos (falló así en la 0.1.15, la 0.1.17 y la 0.1.18), espera 45 segundos y prueba de nuevo. Solo cambia el workflow de versiones.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+- Compartir es solo un ícono (#11)
+
+  Arriba en Alacena, si la alacena todavía no la comparte nadie, el botón para compartir es un ícono redondo, sin la palabra "Compartir". Cuando ya la comparten, siguen las caras de cada persona. Probado en el navegador a 390×844.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.18 (2026-12-16)
 
 - Producto nuevo: botón para escanear el código (#9)
