@@ -1645,16 +1645,17 @@ function lineRow(list, line) {
     value: line.price === null ? '' : line.price.toLocaleString('es-AR', { maximumFractionDigits: 2 }),
     onkeydown: (event) => { if (event.key === 'Enter') event.target.blur(); },
     onchange: (event) => {
-      const price = parsePrice(event.target.value);
-      // Anotar el precio es porque ya está en el carrito.
-      db.updateListLine(pantryId, list.id, line.id, price !== null && !line.done ? { price, done: true } : { price });
+      // Anotar el precio no lo pasa al carrito: eso se marca con la casilla.
+      db.updateListLine(pantryId, list.id, line.id, { price: parsePrice(event.target.value) });
     },
   });
   // Arriba: la casilla, el nombre, el precio por unidad y la cantidad (el − / + de Alacena). Abajo, chiquito: el precio
   // de la vez anterior y, debajo de la cantidad, cuánto sale el renglón.
+  // Con una sola, el − la saca de la lista (con "Deshacer").
   const step = (n) => {
-    if (line.qty + n < 1) return;
-    db.bumpListLine(pantryId, list.id, line.id, n);
+    if (line.qty + n >= 1) return db.bumpListLine(pantryId, list.id, line.id, n);
+    db.removeListLine(pantryId, list.id, line.id);
+    showToast(`Sacaste ${line.name} de la lista`, () => db.restoreListLine(pantryId, list.id, line));
   };
   return el('div', { class: `row line${line.done ? ' done' : ''}` },
     el('div', { class: 'line-top' },
@@ -1663,25 +1664,15 @@ function lineRow(list, line) {
         'aria-label': line.done ? `Sacar del carrito: ${line.name}` : `Ya lo tengo: ${line.name}`,
         onclick: () => db.updateListLine(pantryId, list.id, line.id, { done: !line.done }),
       }, icon('check')),
-      el('button', { type: 'button', class: 'row-main', onclick: () => editLine(list, line) },
-        el('span', { class: 'row-name' }, line.name)),
+      el('div', { class: 'row-main' }, el('span', { class: 'row-name' }, line.name)),
       el('label', { class: 'price' }, el('span', {}, '$'), input),
       el('div', { class: 'counter small' },
-        el('button', { type: 'button', class: 'round', 'aria-label': `Una menos de ${line.name}`, disabled: line.qty <= 1, onclick: () => step(-1) }, '−'),
+        el('button', { type: 'button', class: 'round', 'aria-label': line.qty <= 1 ? `Sacar ${line.name} de la lista` : `Una menos de ${line.name}`, onclick: () => step(-1) }, '−'),
         el('span', { class: 'units' }, String(line.qty)),
         el('button', { type: 'button', class: 'round plus', 'aria-label': `Una más de ${line.name}`, onclick: () => step(1) }, '+'))),
     el('div', { class: 'line-foot' },
       el('span', { class: 'line-last' }, last !== null ? `Antes ${formatMoney(last)}` : 'Primera vez'),
       el('span', { class: 'line-total' }, line.price !== null ? `Total ${formatMoney(lineCost(line))}` : '')));
-}
-
-async function editLine(list, line) {
-  const text = await askText(`¿Cuántas unidades de ${line.name}?`, String(line.qty), { type: 'number', hint: 'Con 0 se saca de la lista.' });
-  if (text === null) return;
-  const qty = Math.floor(Number(text));
-  if (!Number.isFinite(qty)) return;
-  if (qty <= 0) await db.removeListLine(pantryId, list.id, line.id);
-  else await db.updateListLine(pantryId, list.id, line.id, { qty: Math.min(qty, 999) });
 }
 
 function listText(list) {

@@ -70,7 +70,8 @@ usuaria: nada de dos barras).
   lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista", "Sumar algo más" busca en toda la
   alacena (o anota lo que no está). Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
 - La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
-  el super marcar lo que va al carrito y anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo
+  el super marcar lo que va al carrito (solo con la casilla) y anotar el precio por unidad. La cantidad, con − y + (con
+  una sola, el − la saca de la lista, con "Deshacer"); tocar el nombre no hace nada. Al terminar: "Solo
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
   la guardan con fecha y precios y llevan a Listas.
 - **El producto es el tipo; adentro, las marcas** (decisión de la usuaria, 2026-12-15; antes la marca no importaba):
