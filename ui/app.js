@@ -141,6 +141,26 @@ document.querySelectorAll('dialog').forEach((dialog) => {
   dialog.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
 });
 
+// La búsqueda de Alacena: la lupa flotante la abre arriba. Cuenta como un diálogo más para "Atrás".
+const searchBox = {
+  id: 'search',
+  open: false,
+  contains: () => false,
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    $('#search-bar').hidden = true;
+    $('#search').value = '';
+    query = '';
+    render();
+    const index = dialogStack.indexOf(this);
+    if (index === -1) return;
+    dialogStack.splice(index, 1);
+    pendingBacks += 1;
+    history.back();
+  },
+};
+
 window.addEventListener('popstate', () => {
   if (pendingBacks > 0) {
     pendingBacks -= 1;
@@ -412,6 +432,7 @@ function render() {
   renderListBanner(summary);
   $('#list-dot').hidden = !openList(data, pantryId);
   $('#new-list').hidden = tab !== 'history' || Boolean(openList(data, pantryId));
+  $('#open-search').hidden = tab !== 'pantry' || searchBox.open;
 
   // "Queda poco" muestra solo eso; "Sin stock", lo que se terminó.
   const shown = filterItems(items, { query, filter: filter === 'low' ? 'all' : filter }).filter((i) => filter !== 'low' || i.status === 'low');
@@ -461,6 +482,20 @@ function render() {
 }
 
 $('#search').addEventListener('input', (event) => { query = event.target.value; render(); });
+
+function openSearch() {
+  if (searchBox.open) { $('#search').focus(); return; }
+  searchBox.open = true;
+  $('#search-bar').hidden = false;
+  $('#search').focus();
+  window.scrollTo(0, 0);
+  dialogStack.push(searchBox);
+  history.pushState({ lpDialog: dialogStack.length }, '');
+  render();
+}
+
+$('#open-search').addEventListener('click', openSearch);
+$('#close-search').addEventListener('click', () => searchBox.close());
 $('#pantry-button').addEventListener('click', () => { renderPantries(); openDialog($('#pantries-dialog')); });
 $('#people-button').addEventListener('click', () => openShare(pantryId));
 $('#open-settings').addEventListener('click', () => { renderTheme(); setupAgentCard(); openDialog($('#settings-dialog')); });
@@ -473,6 +508,7 @@ $('#add-product').addEventListener('click', () => newProduct({ pantry: pantryId,
 let tab = 'pantry';
 
 function showTab(name) {
+  if (name !== 'pantry') searchBox.close();
   tab = name;
   for (const t of ['pantry', 'history']) $(`#tab-${t}`).hidden = t !== name;
   document.querySelectorAll('.tabbar button[data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === name));
@@ -1611,7 +1647,7 @@ function renderHistory() {
         })))),
       !open && !months.length ? el('div', { class: 'empty' },
         el('strong', {}, 'Todavía no hay listas'),
-        'Tocá «Nueva lista» para armarla con lo que falta. Cuando la termines queda acá, con la fecha y lo que gastaste.') : null));
+        'Tocá el + de abajo para armarla con lo que falta. Cuando la termines queda acá, con la fecha y lo que gastaste.') : null));
 }
 
 let shownList = null;
