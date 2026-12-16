@@ -3,7 +3,7 @@
 // dispositivo (enterTestMode): en este dispositivo (localStorage), con un usuario de prueba, sin tocar Firestore.
 //
 // En Firestore:
-//   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email } }, invites: [mail] }
+//   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email, photo } }, invites: [mail] }
 //   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, createdAt }
 //   pantries/<alacena>/lists/<id>    listas del super: { pantry, createdAt, createdBy, status, finishedAt, added, items }
 // Cada alacena se comparte por separado: la leen y la editan sus `members` (ver firestore.rules). Invitar es sumar
@@ -14,7 +14,7 @@
 
 import { firebaseConfig } from './firebase-config.js';
 import {
-  DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, changeUnits, cleanBarcode, cleanEmail, cleanName, demoImport, hasDemoData, storageMode,
+  DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, changeUnits, cleanBarcode, cleanEmail, cleanName, demoImport, hasDemoData, outdatedPeople, personInfo, storageMode,
 } from './pantry.js';
 
 const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`).replace(/[-.]/g, '').slice(0, 20);
@@ -206,6 +206,7 @@ function firestoreBackend(db, user) {
     firstItems.delete(pantryId);
   };
 
+  const profileSaved = new Set(); // alacenas donde ya se actualizó el perfil en esta sesión
   const pantriesQuery = lib.query(lib.collection(db, 'pantries'), lib.where('members', 'array-contains', user.uid));
   const stopPantries = lib.onSnapshot(pantriesQuery, async (snapshot) => {
     const pantries = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -214,6 +215,13 @@ function firestoreBackend(db, user) {
     for (const id of ids) if (!itemListeners.has(id)) watchItems(id);
     data = { ...data, pantries };
     update();
+    // El nombre o la foto de Google cambiaron: se actualiza lo que ven las demás personas (una vez por alacena).
+    const outdated = outdatedPeople(pantries, user).filter((id) => !profileSaved.has(id));
+    if (outdated.length && !snapshot.metadata.fromCache) {
+      outdated.forEach((id) => profileSaved.add(id));
+      backend?.write(outdated.map((id) => ({ type: 'update', pantry: id, doc: { [`people.${user.uid}`]: personInfo(user) } })))
+        .catch((error) => console.warn('Firestore: no se actualizó el perfil', error));
+    }
     await Promise.all(firstItems.values());
     resolveReady();
   }, (error) => {
@@ -363,7 +371,7 @@ export async function signOutUser() {
 
 const write = (ops) => backend.write(ops);
 const strip = ({ id, ...rest }) => rest;
-const myInfo = () => ({ name: me.name, email: me.email });
+const myInfo = () => personInfo(me);
 const itemById = (pantry, id) => data.items.find((i) => i.pantry === pantry && i.id === id);
 
 export async function createPantry(name) {

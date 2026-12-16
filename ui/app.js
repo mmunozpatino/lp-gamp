@@ -85,6 +85,18 @@ let creatingFirstPantry = false;
 const pantries = () => sortPantries(data.pantries);
 const pantryById = (id) => data.pantries.find((p) => p.id === id);
 const productById = (id) => data.items.find((i) => i.id === id);
+/**
+ * La cara de una persona: su foto de Google o, si no tiene o no carga, la inicial.
+ * La foto va encima de la inicial; si falla, se saca y queda la inicial.
+ */
+function avatar(person, cls = '', tag = 'span') {
+  const photo = person.photo ? el('img', {
+    class: 'avatar-photo', src: person.photo, alt: '', referrerpolicy: 'no-referrer', loading: 'lazy', decoding: 'async',
+    onerror: (event) => event.target.remove(),
+  }) : null;
+  return el(tag, { class: `avatar${cls ? ` ${cls}` : ''}`, 'aria-hidden': 'true' }, (person.name || '?')[0].toUpperCase(), photo);
+}
+
 const ownerName = (pantry) => pantry.people?.[pantry.owner]?.name || 'Alguien';
 
 function selectPantry(id) {
@@ -290,7 +302,7 @@ function renderShareButton(pantry) {
   }
   button.classList.add('with-people');
   button.replaceChildren(
-    ...people.slice(0, 3).map((person, index) => el('span', { class: `avatar${index % 2 ? ' alt' : ''}` }, person.name[0].toUpperCase())),
+    ...people.slice(0, 3).map((person, index) => avatar(person, index % 2 ? 'alt' : '')),
     ...(pending ? [el('span', { class: 'avatar pending' }, '?')] : []),
     el('span', { class: 'avatar add' }, icon('plus')));
 }
@@ -1066,7 +1078,7 @@ function renderShare() {
       },
     }, 'Cancelar'))));
   $('#share-people').replaceChildren(...people.map((person) => el('div', { class: 'row' },
-    el('div', { class: `avatar${person.me ? '' : ' alt'}`, 'aria-hidden': 'true' }, person.name[0].toUpperCase()),
+    avatar(person, person.me ? '' : 'alt', 'div'),
     el('div', { class: 'row-main' },
       el('span', { class: 'row-name' }, person.me ? `${person.name} (vos)` : person.name),
       el('span', { class: 'row-sub' }, [person.owner ? 'La creó' : '', person.email].filter(Boolean).join(', '))),
@@ -1792,6 +1804,7 @@ db.start(async (signedIn) => {
     return;
   }
   $('#account-name').textContent = user.name;
+  $('#account-avatar').replaceChildren(avatar(user, 'large'));
   $('#account-email').textContent = db.testModeChosen ? 'Los datos de prueba quedan solo en este dispositivo, aparte de los de tu cuenta.'
     : user.demo ? 'Los datos quedan solo en este dispositivo.' : user.email;
   $('#sign-out').hidden = Boolean(user.demo);
