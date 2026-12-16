@@ -1,0 +1,96 @@
+# Novedades de LP Gamp
+
+Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
+Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
+
+## 0.1.13 (2026-12-16)
+
+- Marcas: cada producto muestra cuántas hay de cada marca
+
+  Leche sigue siendo una sola fila con el total, y ahora se puede ampliar para ver cuántas hay de cada marca, con su − y su + y "Otra marca". Lo que ya estaba cargado queda como "sin marca".
+
+  - Al escanear, la marca sale del código y se suma o se resta de esa marca. - Al usar a mano algo que tiene varias marcas, la app pregunta de cuál. - En la ficha del producto se acomoda cuántas hay de cada marca. - La lista del super sigue por tipo de producto. - El conector para asistentes de IA muestra las marcas y acepta una al sumar o descontar.
+
+## 0.1.12 (2026-12-15)
+
+- Nuevo diseño: una sola barra abajo y las listas en una pantalla
+
+  - Colores y letras nuevos, con modo claro y oscuro: fondo lila, letra con serifa para nombres y precios, y la lista del super con forma de ticket. - Abajo hay una sola barra con Alacena, Usé, Compré y Listas. - Listas junta la lista en curso y las anteriores. Si no hay ninguna en curso, el botón "Nueva lista" arma una. - La lista en curso se abre en su propia pantalla, con el total y los botones para terminar. - En Usé, cada favorito muestra en grande cuántos quedan. - Arreglado: al lado de las caras de quienes comparten la alacena aparecía un texto cortado.
+
+## 0.1.11 (2026-12-15)
+
+- Ajustes: nueva pantalla para conectar LP Gamp con asistentes de IA
+
+  En Ajustes, "Conectar con asistentes de IA" abre una pantalla con la dirección del conector y los pasos para conectarlo en Gemini, en Claude o en otro asistente.
+
+- El conector de LP Gamp para asistentes de IA también funciona con Gemini
+
+  - El login acepta asistentes que piden una clave de cliente al registrarse, como Gemini. - Al renovar la sesión se mantiene el mismo permiso, así el asistente no se desconecta. - Las herramientas explican mejor qué hacen, con ejemplos, y usan formatos que Gemini entiende.
+
+## 0.1.10 (2026-12-15)
+
+- Notas para el desarrollo: Firebase y pendientes
+
+- Compartir una alacena, más fácil de encontrar
+
+  Arriba en la alacena hay un botón "Compartir" siempre a la vista (cuando ya la compartís, muestra las caras de quienes están, con un +). Abre una pantalla para invitar con el mail de Google, ver las invitaciones que todavía no aceptaron (volver a mandar el mensaje o cancelarlas) y las personas de la alacena. Avisa si el mail no es válido, si esa persona ya está o si ya tiene la invitación.
+
+- Cambiarle el nombre a una alacena o borrarla, más fácil de encontrar
+
+  En "Tus alacenas" cada alacena tiene un lápiz que abre "Editar alacena": ahí se cambia el nombre y, si la creaste vos, se borra; si te la compartieron, podés salir. Antes de borrar avisa cuántos productos y listas del super se pierden, quién deja de verla y que no se puede deshacer.
+
+- Arreglo: Ajustes ya no ocupa toda la pantalla
+
+  La pantalla de Ajustes ahora mide lo que su contenido y aparece desde abajo. Si no entra, llega casi hasta arriba y se desplaza por dentro. En la compu se ve centrada.
+
+## 0.1.9 (2026-12-15)
+
+- Conectá tu asistente de IA a LP Gamp
+
+  Ahora LP Gamp se puede usar desde un asistente de IA que acepte conectores MCP (como Claude o ChatGPT): le pedís "compré 2 leches" o "¿qué me falta en Casa?" y lo carga en tu alacena. Cada persona lo conecta con su cuenta de Google y ve solo las alacenas que comparte. En Ajustes hay una guía corta y un botón para copiar la dirección del conector.
+
+## 0.1.8 (2026-12-15)
+
+- Arreglo: los productos de una alacena nueva no aparecían hasta reabrir la app
+
+  Al crear una alacena o pasar los datos de prueba, sus productos y listas podían no verse hasta cerrar y volver a abrir la app. Ahora aparecen solos a los pocos segundos.
+
+## 0.1.7 (2026-12-15)
+
+- Arreglo: en el celular los cambios no se guardaban en la nube
+
+  En la app de Android, lo que cargabas quedaba en el celular sin llegar a tu cuenta, y al pasar los datos de prueba la app se quedaba cargando. Ahora se guarda en la nube como en la web, y pasar los datos ya no traba la pantalla: avisa cuando terminó.
+
+- Modo de prueba aunque tengas cuenta
+
+  En la pantalla de entrada, "Probar sin cuenta (modo de prueba)", y en Ajustes, "Usar modo de prueba" y "Salir del modo de prueba". En el modo de prueba los datos quedan solo en este dispositivo, aparte de los de tu cuenta, que no se tocan; al salir volvés a tu cuenta sin entrar de nuevo. Lo que cargues ahí nunca se ofrece pasar a la cuenta.
+
+## 0.1.5 (2026-12-15)
+
+- Entrar con Google y guardar todo en la nube
+
+  Las alacenas, los productos y las listas ahora se guardan en tu cuenta de Google y se ven igual en el celular y en la web. Al entrar por primera vez en un dispositivo que se usó en modo de prueba, la app ofrece pasar esos datos a tu cuenta.
+
+## 0.1.4 (2026-12-15)
+
+- Diseño nuevo y lista del super
+
+  - Diseño nuevo, claro y cálido, con modo oscuro. En Ajustes elegís Claro, Oscuro o Como el celular. - Abajo hay tres pestañas: Alacena, Lista y Listas. - Usé y Compré son dos botones redondos. Abren una hoja rápida: un toque descuenta o suma uno. - Para escanear o cargar muchas cosas juntas está "Cargar varios productos". - Lista del super: se arma sola con lo que falta y lleva la fecha. En el super vas marcando lo que ponés en el carrito y anotás el precio de cada cosa, y ves cuánto llevás gastado. - Al terminar podés sumar lo comprado a la alacena o solo terminar. Las dos opciones guardan la lista. - En "Listas" están las listas anteriores por mes, con lo que gastaste y si un precio subió o bajó. Las podés compartir o repetir.
+
+## 0.1.3 (2026-12-14)
+
+- Agregar productos a mano, sin código de barras
+
+  - En "Compré" hay un botón para agregar un producto escribiendo solo el nombre. - Arreglado: con la cámara prendida, la ficha del producto nuevo no se podía usar. - Si no elegís categoría, se pone sola según lo que es (por ejemplo, Lavandina va a Limpieza).
+
+## 0.1.2 (2026-12-11)
+
+- La marca ya no importa: dos leches de distintas marcas cuentan como Leche
+
+  - Al escanear otra marca de algo que ya tenés, suma ahí mismo sin preguntar. - Los productos nuevos se llaman por lo que son: "Leche", "Yerba", "Arroz". - Para unir dos productos que quedaron separados, ponele a uno el nombre del otro.
+
+## 0.1.1 (2026-12-11)
+
+- Primera versión de LP Gamp
+
+  - Stock de las alacenas por unidades, con varias alacenas. - "Usé" y "Compré" con escáner de códigos de barras, favoritos y "Deshacer". - Lista "Para comprar" con lo que falta o queda poco. - Cada alacena se puede compartir: se invita por mail y la otra persona acepta. - Versión web con login de Google y avisos de actualización en la app.

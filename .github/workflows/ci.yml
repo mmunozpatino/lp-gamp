@@ -1,0 +1,30 @@
+# Tests en cada PR (a develop o a main). En el PR de develop a main, el resumen muestra las novedades de la
+# versión que va a salir: son las que se van a ver en la app.
+name: Tests
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Novedades de la próxima versión
+        if: github.base_ref == 'main'
+        run: |
+          git fetch --tags --quiet
+          {
+            echo "## Novedades de la próxima versión"
+            echo
+            node scripts/changelog.mjs --proxima
+          } >> "$GITHUB_STEP_SUMMARY"
