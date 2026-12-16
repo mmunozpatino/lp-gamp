@@ -176,8 +176,8 @@ h1, h2, .big { font-family: var(--serif); font-weight: 400; letter-spacing: -0.0
 
 /* ---------- Pestañas y la barra de abajo ---------- */
 
-.tab { max-width: 720px; margin: 0 auto; padding-bottom: calc(120px + var(--bottom)); }
-#tab-history { padding-bottom: calc(170px + var(--bottom)); }
+/* Lugar abajo para la barra y el botón flotante: no tapan el último producto ni sus − y +. */
+.tab { max-width: 720px; margin: 0 auto; padding-bottom: calc(170px + var(--bottom)); }
 
 /* Una sola barra: Alacena, Usé, Compré y Listas. */
 .tabbar {
@@ -220,26 +220,24 @@ h1, h2, .big { font-family: var(--serif); font-weight: 400; letter-spacing: -0.0
 .tab-action:active .pill { filter: brightness(1.15); }
 .tab-dot { position: absolute; top: 4px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--accent); border: 2px solid var(--card); }
 
-/* "Nueva lista", flotando sobre la barra en Listas. */
+/* Botones redondos flotando sobre la barra: la lupa en Alacena y el + de "Nueva lista" en Listas. */
 .fab {
   position: fixed;
   right: max(20px, calc(50% - 340px));
   bottom: calc(92px + var(--bottom));
   z-index: 3;
+  width: 56px;
   height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 22px 0 18px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
-  border-radius: 18px;
+  border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
-  font-size: 1rem;
-  font-weight: 700;
   box-shadow: var(--fab-shadow);
 }
-.fab .si { stroke-width: 2.4; }
+.fab .si { width: 26px; height: 26px; stroke-width: 2.4; }
 .fab:active { filter: brightness(1.1); }
 
 /* ---------- Barra de arriba ---------- */
@@ -383,6 +381,12 @@ h1, h2, .big { font-family: var(--serif); font-weight: 400; letter-spacing: -0.0
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 0.95rem; }
 .search input::placeholder, .price input::placeholder { color: var(--muted); opacity: 0.85; }
 .search-line { display: flex; gap: 8px; align-items: center; }
+/* La búsqueda de Alacena queda arriba mientras se recorre lo encontrado. */
+.search-bar { position: sticky; top: var(--top); z-index: 2; margin: -6px -20px 0; padding: 6px 20px; background: var(--bg); }
+.search-bar[hidden] { display: none; }
+.search-bar .icon-button { flex: none; }
+/* Ya está la cruz que la cierra. */
+#search::-webkit-search-cancel-button { display: none; }
 .scan-button { width: 46px; height: 46px; flex: none; border: 0; border-radius: 14px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
 .new-button { flex: none; height: 46px; padding: 0 14px; border-radius: 14px; }
 
