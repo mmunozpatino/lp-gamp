@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -124,5 +124,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ui
+      # A veces GitHub todavía no ve el archivo recién subido ("Fetching artifact metadata failed"): se espera y se
+      # prueba de nuevo.
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - id: deploy-again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
