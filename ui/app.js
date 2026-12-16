@@ -1059,6 +1059,7 @@ function renderProductForm() {
   const product = editing.productId ? productById(editing.productId) : null;
   const codes = product ? product.barcodes ?? [] : editing.barcode ? [editing.barcode] : [];
   $('#product-codes-field').hidden = !codes.length;
+  $('#product-scan').hidden = !!product || !!editing.barcode || !scannerAvailable();
   const brandOf = (code) => {
     const key = product ? brandOfCode(product, code) : null;
     const brand = key && editing.brands.find((b) => b.key === key);
@@ -1141,6 +1142,52 @@ function newProduct({ pantry, name = '', category = '', barcode = null, brand = 
   openDialog($('#product-dialog'));
   if (!name) $('#product-name').focus();
 }
+
+/** Una sola lectura con la pantalla de escaneo de Google (sin la cámara detrás de la página). El código, o null. */
+async function scanOnce() {
+  lib ??= await import('./vendor/lib.js');
+  const { available } = await lib.BarcodeScanner.isGoogleBarcodeScannerModuleAvailable();
+  if (!available) {
+    await lib.BarcodeScanner.installGoogleBarcodeScannerModule();
+    showToast('Preparando el escáner. Probá de nuevo en un ratito.');
+    return null;
+  }
+  const F = lib.BarcodeFormat;
+  const { barcodes } = await lib.BarcodeScanner.scan({ formats: [F.Ean13, F.Ean8, F.UpcA, F.UpcE, F.Code128, F.Code39, F.Itf] });
+  return cleanBarcode(barcodes?.[0]?.rawValue);
+}
+
+/** En un producto nuevo: leer su código, y si Open Food Facts lo conoce, completar nombre, categoría y marca. */
+$('#product-scan').addEventListener('click', async () => {
+  const current = editing;
+  let code = null;
+  try {
+    code = await scanOnce();
+  } catch (error) {
+    if (!/cancel/i.test(String(error?.message ?? error))) showToast(`No se pudo escanear: ${error.message ?? error}`);
+    return;
+  }
+  if (!code || editing !== current) return;
+  const known = findByBarcode(data, code, current.pantry);
+  if (known) {
+    showToast(`Ese código ya es de ${known.name}.`);
+    return;
+  }
+  current.barcode = code;
+  renderProductForm();
+  showToast('Buscando qué es…');
+  const found = await lookupName(code);
+  if (!found || editing !== current) return;
+  const type = typeOf(found.name);
+  if (!$('#product-name').value.trim()) $('#product-name').value = type?.name ?? found.name;
+  if (!current.category && type?.category) current.category = type.category;
+  const ref = db.brandRef(found.brand);
+  if (ref && !current.brands.some((b) => b.key === ref.key)) {
+    current.brands.push({ ...ref, units: current.units });
+    current.units = 0;
+  }
+  renderProductForm();
+});
 
 $('#product-dialog').querySelectorAll('.stepper').forEach((stepper) => {
   stepper.addEventListener('click', (event) => {
