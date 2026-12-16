@@ -63,6 +63,12 @@ usuaria: nada de dos barras).
 - Listas: arriba la en curso (si hay) y las anteriores por mes, cada mes un ticket con su total; cada una con el
   detalle, cuánto subió o bajó cada precio desde la vez anterior, Compartir y "Repetir esta lista". Sin lista en curso,
   un botón flotante "Nueva lista" arma una (`#build-dialog`, con lo que falta y cantidades); con una en curso, no.
+- **Sumar a la lista algo que todavía hay** (aunque tenga stock): en la ficha del producto, "Agregar a la lista del
+  super" (si ya está: cuántos, con − y +, y "Sacar de la lista"; se escribe al momento, sin "Guardar"), o mantener
+  apretado el producto en Alacena (con "Deshacer"). Si ya está en la lista (y no en el carrito), sube la cantidad; si
+  no hay lista en curso, la empieza con ese renglón (igual que `agregar_a_la_lista` del conector). Lo que está en la
+  lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista", "Sumar algo más" busca en toda la
+  alacena (o anota lo que no está). Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
 - La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
   el super marcar lo que va al carrito y anotar el precio por unidad (anotarlo lo pasa al carrito). Al terminar: "Solo
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos

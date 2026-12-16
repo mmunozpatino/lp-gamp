@@ -611,10 +611,17 @@ export async function createList(pantry, lines) {
   return id;
 }
 
-/** Agrega un renglón a una lista. */
-export function addListLine(pantry, list, { name, product = null, qty = 1 }) {
+/** Agrega un renglón a una lista. Devuelve su id. */
+export async function addListLine(pantry, list, { name, product = null, qty = 1 }) {
   const order = Date.now();
-  return write([{ type: 'update', pantry, list, doc: { [`items.${newId()}`]: { name: cleanName(name), product, qty: Math.max(1, qty | 0), price: null, done: false, order } } }]);
+  const id = newId();
+  await write([{ type: 'update', pantry, list, doc: { [`items.${id}`]: { name: cleanName(name), product, qty: Math.max(1, qty | 0), price: null, done: false, order } } }]);
+  return id;
+}
+
+/** Suma (o resta) a la cantidad de un renglón, sin pisar lo que sumó otra persona a la vez. */
+export function bumpListLine(pantry, list, line, n) {
+  return write([{ type: 'update', pantry, list, doc: { [`items.${line}.qty`]: inc(n) } }]);
 }
 
 /** Cambia un renglón: { done, price, qty }. Solo escribe esos campos, así dos personas no se pisan. */
@@ -622,6 +629,11 @@ export function updateListLine(pantry, list, line, changes) {
   const doc = {};
   for (const [key, value] of Object.entries(changes)) doc[`items.${line}.${key}`] = value;
   return write([{ type: 'update', pantry, list, doc }]);
+}
+
+/** Vuelve a poner un renglón que se sacó, tal como estaba (para "Deshacer"). line = { id, name, product, qty, price, done, order }. */
+export function restoreListLine(pantry, list, { id, name, product = null, qty = 1, price = null, done = false, order = Date.now() }) {
+  return write([{ type: 'update', pantry, list, doc: { [`items.${id}`]: { name, product, qty, price, done, order } } }]);
 }
 
 export function removeListLine(pantry, list, line) {
