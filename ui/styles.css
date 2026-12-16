@@ -665,6 +665,48 @@ dialog::backdrop { background: var(--backdrop); }
   border-radius: 20px;
   background: var(--card);
 }
+.scan-window { position: relative; }
+/* El aviso grande de cada lectura, sobre la cámara. */
+.scan-flash {
+  position: absolute;
+  inset: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  animation: flash-in 0.28s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.scan-flash[hidden] { display: none; }
+.flash-sign {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  font: 700 2rem/1 var(--sans);
+  color: #fff;
+  background: var(--accent);
+}
+.scan-flash.buy .flash-sign { background: var(--ok); }
+.scan-flash.warn .flash-sign { background: var(--out); }
+.scan-flash.wait .flash-sign { background: var(--soft); color: var(--muted); animation: pulse 1s infinite; }
+.scan-flash.buy { box-shadow: 0 0 0 3px var(--ok), var(--shadow); }
+.scan-flash.use { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
+.scan-flash.warn { box-shadow: 0 0 0 3px var(--out), var(--shadow); }
+.flash-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.flash-name { font: 1.35rem/1.15 var(--serif); overflow-wrap: anywhere; }
+.flash-brand { font-size: 0.9rem; color: var(--muted); }
+.flash-sub { font-size: 0.95rem; font-weight: 600; }
+.scan-flash.buy .flash-sub { color: var(--ok-text); }
+.scan-flash.use .flash-sub { color: var(--accent-text); }
+.scan-flash.warn .flash-sub { color: var(--out-text); }
+@keyframes flash-in { from { transform: scale(0.85); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .scan-flash, .scan-flash.wait .flash-sign { animation: none; } }
 .scan-hint { margin: 0; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 0.82rem; }
 
 /* Mientras escanea, la cámara va detrás de la página: todo transparente salvo los paneles. */
