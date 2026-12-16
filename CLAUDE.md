@@ -93,6 +93,8 @@ usuaria: nada de dos barras).
   - La lista del super y los precios siguen por tipo; al sumar lo del carrito a la alacena va a sin marca.
 - Escáner: `@capacitor-mlkit/barcode-scanning` con `startScan` (la cámara va detrás de la página: clase `scanning` en
   `<html>` deja transparente lo necesario). El mismo código dentro de 1,8 s es la misma lectura.
+  Cada lectura muestra un aviso grande sobre la cámara (`#scan-flash`, el toast no se ve mientras escanea): +1 en
+  albahaca al comprar, −1 en violeta al usar, en tomate si no se cargó nada, con el producto, la marca y cuántas hay ahora.
 - Login en Android: `@capacitor-firebase/authentication` con `skipNativeAuth` (selector de cuentas de Android) y el
   token se pasa al SDK web de Firebase. En la web, la ventana de Google.
 - `ui/vendor/lib.js`: Firebase, Capacitor y los dos plugins en un archivo (`npm run vendor`, con esbuild). Se commitea;

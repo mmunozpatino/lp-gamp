@@ -3,6 +3,18 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.22 (2026-12-16)
+
+- Lista del super: el precio no pasa al carrito, y Nueva lista ofrece la alacena (#18)
+
+  - Anotar el precio en la lista ya no pasa el producto al carrito: eso se hace solo con la casilla. - Tocar el nombre de un producto de la lista ya no pide la cantidad: se cambia con − y +, y con una sola el − lo saca de la lista (con "Deshacer"). - Al armar una lista nueva, si no falta nada en la alacena, abajo aparecen todos sus productos para sumarlos con un toque, sin tener que buscarlos.
+
+  Probado en el navegador; no en el celular.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+  ---------
+
 ## 0.1.21 (2026-12-16)
 
 - La app busca versiones nuevas cada vez que volvés a ella (#16)

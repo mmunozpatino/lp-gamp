@@ -874,6 +874,7 @@ async function stopScan() {
   document.documentElement.classList.remove('scanning');
   $('#scan-start').hidden = false;
   setScanHint('');
+  hideFlash();
   try {
     await lib.BarcodeScanner.removeAllListeners();
     await lib.BarcodeScanner.stopScan();
@@ -899,10 +900,52 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 /** Mientras se averigua qué es un código nuevo no se leen otros. */
 let lookingUp = false;
 
-/** Lo que dice el aviso del escáner después de usar o comprar. */
+/**
+ * El aviso grande sobre la cámara después de cada lectura (el toast no se ve mientras escanea): qué se sumó o descontó,
+ * de qué producto y cuántas hay ahora. tone: 'buy' (albahaca), 'use' (violeta), 'warn' (tomate, no se cargó nada) o
+ * 'wait' (buscando).
+ */
+let flashTimer = 0;
+function flashScan({ tone, sign, name, brand = '', sub = '' }) {
+  const flash = $('#scan-flash');
+  clearTimeout(flashTimer);
+  flash.className = `scan-flash ${tone}`;
+  flash.replaceChildren(
+    el('span', { class: 'flash-sign', 'aria-hidden': tone === 'wait' ? 'true' : null }, sign),
+    el('span', { class: 'flash-text' },
+      el('span', { class: 'flash-name' }, name),
+      brand ? el('span', { class: 'flash-brand' }, brand) : null,
+      sub ? el('span', { class: 'flash-sub' }, sub) : null));
+  flash.hidden = false;
+  // Para que la animación arranque de nuevo con cada lectura.
+  flash.style.animation = 'none';
+  void flash.offsetWidth;
+  flash.style.animation = '';
+  if (tone === 'warn') navigator.vibrate?.([60, 80, 60]);
+  else if (tone !== 'wait') navigator.vibrate?.(60);
+  if (tone !== 'wait') flashTimer = setTimeout(hideFlash, tone === 'warn' ? 3500 : 2600);
+}
+
+function hideFlash() {
+  clearTimeout(flashTimer);
+  $('#scan-flash').hidden = true;
+}
+
+/** Después de usar o comprar lo leído. */
 function scanned(product, result) {
-  setScanHint(result ? `${withBrand(product, result.brand)} ${moveMode === 'use' ? '−1' : '+1'}` : `${product.name} ya está en 0`);
-  navigator.vibrate?.(40);
+  if (!result) {
+    flashScan({ tone: 'warn', sign: '0', name: product.name, sub: 'Ya estaba en 0: no se descontó nada' });
+    return;
+  }
+  const units = result.next.units;
+  const use = moveMode === 'use';
+  flashScan({
+    tone: use ? 'use' : 'buy',
+    sign: use ? '−1' : '+1',
+    name: product.name,
+    brand: result.brand?.key ? result.brand.name : '',
+    sub: use ? (units === 0 ? 'Se terminó: va a la lista del super' : `Ahora ${leftText(units)}`) : `Ahora hay ${units}`,
+  });
 }
 
 /**
@@ -936,10 +979,9 @@ async function handleCode(code) {
       await moveSame(same, code, key ? brandName(other, key) : '');
     } else if (moveMode === 'buy') {
       await buyFromElsewhere(other, code);
-      setScanHint(`${withBrand(other, key ? { key, name: brandName(other, key) } : null)} +1`);
-      navigator.vibrate?.(40);
+      flashScan({ tone: 'buy', sign: '+1', name: other.name, brand: key ? brandName(other, key) : '', sub: `Nuevo en ${pantryById(movePantry)?.name}` });
     } else {
-      setScanHint(`${other.name} no está en ${pantryById(movePantry)?.name}`);
+      flashScan({ tone: 'warn', sign: '!', name: other.name, sub: `No está en ${pantryById(movePantry)?.name}: no se descontó nada` });
       showToast(`${other.name} no está en ${pantryById(movePantry)?.name}.`);
     }
     return;
@@ -948,7 +990,7 @@ async function handleCode(code) {
   const [mode, pantry] = [moveMode, movePantry];
   let found = null;
   lookingUp = true;
-  setScanHint('Buscando qué es…');
+  if (scanning) flashScan({ tone: 'wait', sign: '…', name: 'Buscando qué es…', sub: `Código ${code}` });
   if (!scanning) showToast('Buscando qué es…');
   try {
     found = await lookupName(code);
@@ -958,7 +1000,7 @@ async function handleCode(code) {
   }
   // Se cerró o se cambió algo mientras buscaba: no se carga nada.
   if (!moving() || mode !== moveMode || pantry !== movePantry) {
-    if (scanning) setScanHint('Apuntá al código. ¿No lo lee? Escribí el nombre abajo.');
+    hideFlash();
     return;
   }
   clearMoveSearch();
