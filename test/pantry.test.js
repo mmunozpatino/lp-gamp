@@ -30,7 +30,7 @@ test('estado según unidades y mínimo', () => {
 test('los productos de una alacena, por nombre', () => {
   const items = itemsOf(data, 'casa');
   assert.deepEqual(items.map((i) => i.product.id), ['cafe', 'jabon', 'leche', 'yerba']);
-  assert.equal(items.find((i) => i.product.id === 'jabon').min, 0, 'mínimo por defecto');
+  assert.equal(items.find((i) => i.product.id === 'jabon').min, 1, 'mínimo por defecto');
   assert.deepEqual(summaryOf(items), { total: 4, low: 1, out: 1 });
 });
 

@@ -15,8 +15,11 @@ export const CATEGORIES = [
   'Frescos', 'Limpieza', 'Higiene', 'Mascotas', 'Otros',
 ];
 export const DEFAULT_CATEGORY = 'Otros';
-/** Por defecto avisa cuando se termina; en cada producto se puede subir (por ejemplo, avisar cuando queda 1). */
-export const DEFAULT_MIN = 0;
+/**
+ * Por defecto avisa cuando queda 1 (decisión de la usuaria, 2026-12-22; antes era 0, cuando se termina). En cada
+ * producto se puede cambiar. Los productos que ya tienen `min` guardado lo conservan.
+ */
+export const DEFAULT_MIN = 1;
 
 /** Para buscar sin mayúsculas ni tildes: "Café" encuentra "cafe". */
 export function normalize(text) {
@@ -696,7 +699,8 @@ export function demoImport(saved, me, now = Date.now()) {
           category: i.category ?? '',
           barcodes: i.barcodes ?? [],
           units: Number(i.units) || 0,
-          min: Number(i.min) || DEFAULT_MIN,
+          // Un 0 guardado (avisar cuando se termina) se respeta; solo lo que no tiene valor toma el de por defecto.
+          min: i.min === undefined || i.min === null || Number.isNaN(Number(i.min)) ? DEFAULT_MIN : Number(i.min),
           uses: Number(i.uses) || 0,
           brands: i.brands,
           createdAt: i.createdAt ?? now,
