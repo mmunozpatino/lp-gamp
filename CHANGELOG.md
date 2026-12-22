@@ -3,6 +3,16 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.24 (2026-12-22)
+
+- Los productos nuevos avisan cuando queda 1 (#22)
+
+  Antes, por defecto, un producto aparecía en "Queda poco" y en la lista del super recién cuando se terminaba. Ahora los productos nuevos avisan cuando queda 1. Los que ya estaban cargados siguen como estaban, y en cada producto se puede cambiar en "Avisar cuando queden".
+
+  Lo que se da de alta desde un asistente de IA toma el mismo valor cuando se vuelva a publicar el conector.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.23 (2026-12-16)
 
 - El escáner muestra en grande qué sumó o descontó (#20)
