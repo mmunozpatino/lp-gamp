@@ -57,6 +57,11 @@ test('demoImport: productos y listas de esas alacenas, con los mismos ids', () =
 test('demoImport: sin campos undefined (Firestore no los acepta)', () => {
   const { children } = demoImport({ pantries: [{ id: 'p', members: ['demo'] }], items: [{ id: 'i', pantry: 'p' }], lists: [{ id: 'l', pantry: 'p' }] }, me, 7);
   for (const op of children) for (const value of Object.values(op.doc)) assert.notEqual(value, undefined);
-  assert.deepEqual(children[0].doc, { pantry: 'p', name: 'Producto', category: '', barcodes: [], units: 0, min: 0, uses: 0, createdAt: 7 });
+  assert.deepEqual(children[0].doc, { pantry: 'p', name: 'Producto', category: '', barcodes: [], units: 0, min: 1, uses: 0, createdAt: 7 });
   assert.deepEqual(children[1].doc, { pantry: 'p', createdAt: 7, createdBy: 'ana123', status: 'open', items: {} });
+});
+
+test('demoImport: un 0 guardado en "avisar cuando queden" se respeta', () => {
+  const { children } = demoImport({ pantries: [{ id: 'p', members: ['demo'] }], items: [{ id: 'i', pantry: 'p', min: 0 }] }, me, 7);
+  assert.equal(children[0].doc.min, 0);
 });

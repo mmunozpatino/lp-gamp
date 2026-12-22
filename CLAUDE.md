@@ -30,7 +30,8 @@ en zigzag con `mask`). Sin rótulos en mayúsculas ni ` · ` en los textos. En A
   - `pantries/<id>`: `name`, `owner` (quien la creó), `members` (uids que la ven y la editan), `people` (nombre y mail
     de cada uno, para mostrarlos), `invites` (mails de Google invitados que todavía no aceptaron).
   - `pantries/<id>/items/<id>`: los productos de esa alacena: `name`, `category`, `barcodes`, `units`, `min` (avisar
-    cuando queden esa cantidad o menos; por defecto 0 = cuando se termina), `uses` (de ahí salen los favoritos) y
+    cuando queden esa cantidad o menos; por defecto 1, desde 2026-12-22: antes era 0 = cuando se termina, y los
+    productos que ya lo tienen guardado no cambian), `uses` (de ahí salen los favoritos) y
     `brands` (ver "Marcas"). El mismo producto en dos alacenas son dos items; un código de barras conocido en otra
     alacena se copia al comprar.
   - Usar y comprar escriben sumas (`increment`), no el total, para no pisar lo que carga otra persona a la vez (con
