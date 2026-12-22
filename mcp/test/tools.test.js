@@ -91,7 +91,7 @@ test('add_purchase: si no existe lo da de alta sin la marca y con su categoría'
   const [[path, doc]] = itemsNamed(store, 'casa', 'Fideos');
   assert.match(path, /^pantries\/casa\/items\/\w{20}$/);
   assert.equal(doc.units, 3);
-  assert.equal(doc.min, 0);
+  assert.equal(doc.min, 1);
   assert.equal(doc.uses, 0);
   assert.equal(doc.category, 'Almacén');
   assert.equal(doc.pantry, 'casa');

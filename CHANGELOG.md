@@ -3,6 +3,20 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.23 (2026-12-16)
+
+- El escáner muestra en grande qué sumó o descontó (#20)
+
+  Mientras se escanea no se ven los avisos de abajo, así que no quedaba claro si un producto se había cargado. Ahora cada lectura muestra, sobre la cámara, un cartel grande con el producto, la marca y cuántas hay ahora:
+
+  - +1 en verde al comprar. - −1 en violeta al usar (y si se terminó, que va a la lista del super). - En rojo cuando no se cargó nada, por ejemplo si ya estaba en 0 o el producto no está en esa alacena. - Mientras busca qué es un código nuevo, también lo dice ahí.
+
+  El cartel se va solo a los pocos segundos y el celular vibra distinto si no se cargó nada.
+
+  Probado el diseño en el navegador (claro y oscuro); la lectura con la cámara, no: solo anda en el celular.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.22 (2026-12-16)
 
 - Lista del super: el precio no pasa al carrito, y Nueva lista ofrece la alacena (#18)
