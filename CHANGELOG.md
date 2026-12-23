@@ -3,6 +3,34 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.25 (2026-12-22)
+
+- Nueva lista: toda la alacena en secciones plegables (#25)
+
+  Al armar una lista del super:
+
+  - Arriba está el buscador, para buscar en la alacena o anotar algo que no está. - Debajo, lo que falta: Sin stock y Queda poco, abiertas y ya marcadas. - El resto de la alacena aparece en secciones plegadas según cuántas quedan (Queda 1, Quedan 2, Quedan 3 o más), así sumás cualquier cosa con un toque sin buscarla. - Cada sección dice cuántas cosas marcaste, por ejemplo "1 de 2". - La cantidad aparece solo en lo que vas a llevar.
+
+  Probado en el navegador con datos de prueba; no en el celular.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+- Cada producto muestra cada cuánto lo comprás y cuánto te dura (#24)
+
+  Desde esta versión, cada compra y cada uso queda guardado con la fecha, quién lo hizo y de dónde vino (a mano, con el escáner, de la lista del super o desde un asistente de IA). En la ficha de cada producto aparece "Cuánto dura":
+
+  - Cada cuántos días lo comprás, en promedio. - Cada cuánto usás una. - Para cuántos días te alcanza lo que hay. - "Ver el historial", con lo último que pasó.
+
+  El historial completo está en su propia pantalla, agrupado por día, con la hora, y se puede filtrar por compras o usos.
+
+  Las listas del super que ya terminaste también cuentan como compras. Lo de antes de esta versión no estaba guardado, así que los números se van armando con el uso.
+
+  Probado en el navegador con datos de prueba; no en el celular. Para lo que se carga desde un asistente de IA hay que volver a publicar el conector.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+  ---------
+
 ## 0.1.24 (2026-12-22)
 
 - Los productos nuevos avisan cuando queda 1 (#22)
