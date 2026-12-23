@@ -3,6 +3,16 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.27 (2026-12-23)
+
+- Al salir del escáner abierto desde el widget, la app se cierra (#29)
+
+  Si escaneaste desde el widget, volver atrás o tocar "Listo" te deja en la pantalla de inicio del celular, sin pasar por la alacena. El escáner abierto desde la app sigue volviendo a la alacena.
+
+  Probado en un emulador de Android, con la app cerrada y abierta.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.26 (2026-12-23)
 
 - Un widget chico para escanear lo que usás o comprás desde la pantalla de inicio (#27)
