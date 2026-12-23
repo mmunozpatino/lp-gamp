@@ -3,6 +3,16 @@
 Lo escribe el workflow al publicar cada versión (`scripts/changelog.mjs --md`): no se edita a mano.
 Cada cambio sale del mensaje del commit (o del PR, al mergearlo con squash).
 
+## 0.1.26 (2026-12-23)
+
+- Un widget chico para escanear lo que usás o comprás desde la pantalla de inicio (#27)
+
+  - Dos botones, Usé y Compré, que ocupan el lugar de dos íconos. - Cada uno abre la app directo en el escáner. - Sigue el modo claro u oscuro del celular y se puede ensanchar. - Para ponerlo: mantené apretada la pantalla de inicio, entrá a Widgets y buscá LP Gamp.
+
+  Probado en un emulador de Android, con la app cerrada y abierta.
+
+  🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
 ## 0.1.25 (2026-12-22)
 
 - Nueva lista: toda la alacena en secciones plegables (#25)

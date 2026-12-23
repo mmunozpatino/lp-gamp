@@ -904,6 +904,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 let widgetMode = null; // 'use' o 'buy': lo que se tocó y todavía no se abrió
 let openingWidget = false;
+/** El escáner abierto vino del widget: al salir de él se cierra la app, en vez de quedar en la alacena. */
+let scanFromWidget = false;
 
 /** ¿Se tocó el widget? Al abrir la app y cada vez que llega un toque con la app ya abierta. */
 async function takeWidget() {
@@ -922,6 +924,7 @@ async function openFromWidget() {
   if (!widgetMode || openingWidget || !user || $('#app-view').hidden || !pantryById(pantryId) || document.visibilityState !== 'visible') return;
   openingWidget = true;
   try {
+    scanFromWidget = false;
     await stopScan();
     // Si ya estaba cargando lo mismo, sigue ahí, con lo que llevaba cargado.
     if (!(dialogStack.at(-1)?.id === 'move-dialog' && moveMode === widgetMode)) {
@@ -933,6 +936,7 @@ async function openFromWidget() {
       openMove(widgetMode);
     }
     widgetMode = null;
+    scanFromWidget = true;
     await startScan();
   } finally {
     openingWidget = false;
@@ -950,6 +954,10 @@ function whenNotMoving(show) {
   else show();
 }
 $('#move-dialog').addEventListener('close', () => {
+  if (scanFromWidget) {
+    scanFromWidget = false;
+    window.Capacitor.nativePromise('LpWidget', 'leave', {}).catch((error) => console.error('Widget', error));
+  }
   setTimeout(() => afterMove.splice(0).forEach(whenNotMoving), 300);
 });
 
@@ -2280,6 +2288,7 @@ document.addEventListener('visibilitychange', async () => {
 
 /** Se tocó una notificación: abre la alacena (o la invitación, que se ve arriba de todo). */
 function openFromNotification({ tipo, alacena } = {}) {
+  scanFromWidget = false; // se cierra para ir a la alacena, no para salir
   for (const dialog of [...dialogStack].reverse()) dialog.close();
   if (tipo === 'invitacion') {
     showTab('pantry');

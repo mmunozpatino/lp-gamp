@@ -40,4 +40,13 @@ public class LpWidgetPlugin extends Plugin {
         }
         call.resolve(result);
     }
+
+    /** Al salir del escáner abierto desde el widget: vuelve a la pantalla de inicio. Lo cargado se termina de guardar. */
+    @PluginMethod
+    public void leave(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            getActivity().moveTaskToBack(true);
+            call.resolve();
+        });
+    }
 }
