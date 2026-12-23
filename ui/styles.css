@@ -954,6 +954,9 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .list-footer .hint { margin-top: 10px; font-size: 0.8rem; }
 
 .build-line .row-main { padding: 2px 0; }
+.build-group { margin-top: 10px; }
+.build-group .group-name { font-size: 1.1rem; }
+.build-line:not(.on) { min-height: 52px; }
 .build-line:not(.on) .row-name { color: var(--muted); }
 
 /* Sumar a la lista nueva lo que se busca en la alacena */

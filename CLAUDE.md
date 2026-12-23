@@ -68,8 +68,10 @@ usuaria: nada de dos barras).
   super" (si ya está: cuántos, con − y +, y "Sacar de la lista"; se escribe al momento, sin "Guardar"), o mantener
   apretado el producto en Alacena (con "Deshacer"). Si ya está en la lista (y no en el carrito), sube la cantidad; si
   no hay lista en curso, la empieza con ese renglón (igual que `agregar_a_la_lista` del conector). Lo que está en la
-  lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista", "Sumar algo más" busca en toda la
-  alacena (o anota lo que no está); si no falta nada, muestra toda la alacena para sumar con un toque. Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
+  lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista" (decisión de la usuaria, 2026-12-22):
+  arriba el buscador (toda la alacena, o anota lo que no está); después Sin stock y Queda poco, abiertas y ya marcadas,
+  y el resto de la alacena plegado por cuántas quedan (Queda 1, Quedan 2, Quedan 3 o más), cada sección con "N de M"
+  marcadas; la cantidad aparece solo en lo marcado. Lo que se marca buscando abre su sección. Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
 - La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
   el super marcar lo que va al carrito (solo con la casilla) y anotar el precio por unidad. La cantidad, con − y + (con
   una sola, el − la saca de la lista, con "Deshacer"); tocar el nombre no hace nada. Al terminar: "Solo
