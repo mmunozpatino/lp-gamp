@@ -703,6 +703,7 @@ export function demoImport(saved, me, now = Date.now()) {
           min: i.min === undefined || i.min === null || Number.isNaN(Number(i.min)) ? DEFAULT_MIN : Number(i.min),
           uses: Number(i.uses) || 0,
           brands: i.brands,
+          log: Array.isArray(i.log) && i.log.length ? i.log : undefined,
           createdAt: i.createdAt ?? now,
         }),
       })),
@@ -750,4 +751,120 @@ export function storageMode(configured, chosen) {
   if (!configured) return { demo: true, key: NO_ACCOUNT_DATA_KEY, canLeave: false };
   if (chosen) return { demo: true, key: TEST_DATA_KEY, canLeave: true };
   return { demo: false, key: null, canLeave: false };
+}
+
+// ---------- Historial: cuánto dura cada cosa ----------
+// Cada compra y cada uso queda en el producto, en `log`: [{ at, delta, by, brand?, from? }] (at en ms, delta + compra /
+// − uso, by el uid de quien lo hizo, brand la clave de la marca si tiene, from de dónde vino si no fue a mano:
+// 'escaner', 'lista' o 'asistente'). Se escribe con arrayUnion junto con la suma,
+// así no pisa lo que carga otra persona a la vez. "Deshacer" vuelve el producto (y su historial) a como estaba.
+// Las listas del super terminadas también cuentan como compras (de antes del historial y de las que no se sumaron).
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Un renglón del historial. */
+export function logEntry({ at, delta, by, brand = null, from = null }) {
+  const entry = { at, delta, by: by ?? null };
+  if (brand) entry.brand = brand;
+  if (from) entry.from = from;
+  return entry;
+}
+
+/** De dónde vino un movimiento, para leer debajo (nada si fue a mano). */
+export const FROM_TEXT = { escaner: 'Con el escáner', lista: 'De la lista del super', asistente: 'Desde el asistente de IA' };
+
+/** El historial de un producto, del más nuevo al más viejo, sin renglones rotos. */
+export function logOf(product) {
+  return (Array.isArray(product?.log) ? product.log : [])
+    .filter((e) => Number.isFinite(Number(e?.at)) && Number(e?.delta))
+    .map((e) => ({ at: Number(e.at), delta: Number(e.delta), by: e.by ?? null, brand: e.brand ?? null, from: e.from ?? null }))
+    .sort((a, b) => b.at - a.at);
+}
+
+/** El día (en la hora del celular) de un momento, para juntar lo que pasó el mismo día. */
+const dayOf = (at) => {
+  const d = new Date(at);
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
+};
+
+/**
+ * Cada cuánto se compra y cuánto dura un producto. Devuelve:
+ * - buyEvery: días entre compras, en promedio (null con menos de dos días de compra). buys: en cuántos días se compró.
+ * - perUnit: cada cuántos días se usa una unidad (null si todavía no hay dos usos en al menos un día).
+ * - lastsFor: con lo que hay ahora, para cuántos días alcanza más o menos (null si no se sabe o no hay).
+ */
+export function durationStats(product, lists = []) {
+  const log = logOf(product);
+  const buyDays = new Set(log.filter((e) => e.delta > 0).map((e) => dayOf(e.at)));
+  for (const list of lists) {
+    if (list.status !== 'done' || list.pantry !== product.pantry || !list.finishedAt) continue;
+    if (listLines(list).some((l) => l.done && l.product === product.id)) buyDays.add(dayOf(list.finishedAt));
+  }
+  const days = [...buyDays].sort((a, b) => a - b);
+  const buyEvery = days.length >= 2 ? (days[days.length - 1] - days[0]) / (days.length - 1) : null;
+
+  const uses = log.filter((e) => e.delta < 0);
+  const used = uses.reduce((sum, e) => sum - e.delta, 0);
+  const start = log.length ? log[log.length - 1].at : null;
+  const span = uses.length ? (uses[0].at - start) / DAY : 0;
+  const perUnit = used >= 2 && span >= 1 ? span / used : null;
+  const units = clampUnits(product.units);
+  return { buyEvery, buys: days.length, perUnit, used, lastsFor: perUnit !== null && units > 0 ? units * perUnit : null };
+}
+
+/** "3 días", "2 semanas", "un mes y medio"… para leer de un vistazo. */
+export function daysText(days) {
+  if (days < 1) return 'menos de un día';
+  if (days < 1.5) return '1 día';
+  if (days < 13) return `${Math.round(days)} días`;
+  if (days < 50) {
+    const weeks = Math.round(days / 7);
+    return weeks === 1 ? '1 semana' : `${weeks} semanas`;
+  }
+  const months = Math.round(days / 30);
+  return months === 1 ? '1 mes' : `${months} meses`;
+}
+
+/** "hoy", "ayer", "el martes" (esta semana) o "el 3 de diciembre". */
+export function whenText(at, now = Date.now()) {
+  const ago = dayOf(now) - dayOf(at);
+  if (ago <= 0) return 'hoy';
+  if (ago === 1) return 'ayer';
+  const date = new Date(at);
+  if (ago < 7) return `el ${DAYS[date.getDay()].toLowerCase()}`;
+  const year = date.getFullYear() !== new Date(now).getFullYear() ? ` de ${date.getFullYear()}` : '';
+  return `el ${date.getDate()} de ${MONTHS[date.getMonth()]}${year}`;
+}
+
+/** Un renglón del historial para leer: "Vos compraste 2 hoy", "Ana usó 1 Serenísima ayer". */
+export function logText(entry, product, pantry, me, now = Date.now()) {
+  const mine = entry.by === me;
+  const who = mine ? 'Vos' : (pantry?.people?.[entry.by]?.name ?? '').split(/\s+/)[0] || 'Alguien';
+  const verb = entry.delta > 0 ? (mine ? 'compraste' : 'compró') : (mine ? 'usaste' : 'usó');
+  const brand = entry.brand ? ` ${product?.brands?.[entry.brand]?.name ?? entry.brand}` : '';
+  return `${who} ${verb} ${Math.abs(entry.delta)}${brand} ${whenText(entry.at, now)}`;
+}
+
+/** El título de un día en el historial: "Hoy", "Ayer", "Sábado 20" (esta semana) o "Lunes 8 de diciembre". */
+export function dayTitle(at, now = Date.now()) {
+  const ago = dayOf(now) - dayOf(at);
+  if (ago <= 0) return 'Hoy';
+  if (ago === 1) return 'Ayer';
+  const date = new Date(at);
+  if (ago < 7) return `${DAYS[date.getDay()]} ${date.getDate()}`;
+  return formatDay(at, now);
+}
+
+/** El historial de un producto por día, del más nuevo al más viejo. filter: 'all', 'buy' (compras) o 'use' (usos). */
+export function historyDays(product, filter = 'all', now = Date.now()) {
+  const days = [];
+  for (const entry of logOf(product)) {
+    if (filter === 'buy' && entry.delta < 0) continue;
+    if (filter === 'use' && entry.delta > 0) continue;
+    const title = dayTitle(entry.at, now);
+    const last = days[days.length - 1];
+    if (last?.title === title) last.entries.push(entry);
+    else days.push({ title, entries: [entry] });
+  }
+  return days;
 }

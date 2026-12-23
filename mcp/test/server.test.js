@@ -135,7 +135,14 @@ test('login completo y herramientas por MCP', async () => {
   assert.equal(used.result.isError, undefined);
   assert.match(used.result.content[0].text, /Leche en Casa: −1, queda/);
   const commit = calls.find((c) => c.url.endsWith(':commit'));
-  assert.deepEqual(JSON.parse(commit.init.body), {
+  const body = JSON.parse(commit.init.body);
+  // El uso queda en el historial del producto (con la hora, que cambia): se mira aparte.
+  const [log] = body.writes[0].updateTransforms.splice(2, 1);
+  assert.equal(log.fieldPath, 'log');
+  const entry = log.appendMissingElements.values[0].mapValue.fields;
+  assert.deepEqual([entry.delta, entry.by, entry.brand], [{ integerValue: '-1' }, { stringValue: 'yo' }, undefined]);
+  assert.ok(Number(entry.at.integerValue) > 0);
+  assert.deepEqual(body, {
     writes: [{
       update: { name: 'projects/lp-gamp/databases/(default)/documents/pantries/casa/items/leche', fields: {} },
       updateMask: { fieldPaths: [] },

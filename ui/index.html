@@ -253,6 +253,7 @@
         </div>
       </div>
       <div id="product-list" class="card product-list" hidden></div>
+      <div id="product-history" class="card product-history" hidden></div>
       <div class="field" id="product-codes-field">
         <span>Códigos de barras</span>
         <div id="product-codes" class="codes"></div>
@@ -265,6 +266,23 @@
         <button id="product-delete" class="button small danger" type="button">Borrar de esta alacena</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- El historial de un producto: cada compra y cada uso, por día -->
+  <dialog id="history-dialog" class="sheet">
+    <header class="sheet-header">
+      <button class="icon-button back" data-close aria-label="Volver al producto">
+        <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+      </button>
+      <div class="grow">
+        <p id="history-product" class="eyebrow"></p>
+        <h2>Historial</h2>
+      </div>
+    </header>
+    <div class="sheet-body">
+      <div id="history-filters" class="chips" role="radiogroup" aria-label="Qué mostrar"></div>
+      <div id="history-days"></div>
+    </div>
   </dialog>
 
   <!-- Elegir a qué producto corresponde un código que no conocemos -->
