@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Usé / Compré</string>
+    <string name="widget_description">Escaneá lo que usaste o compraste sin buscar la app.</string>
+    <string name="widget_use">Usé</string>
+    <string name="widget_buy">Compré</string>
+    <string name="widget_use_scan">Usé: escanear</string>
+    <string name="widget_buy_scan">Compré: escanear</string>
+    <color name="widget_use_bg">#E9E2FF</color>
+    <color name="widget_use_text">#22182E</color>
+    <color name="widget_use_icon">#5B2FE0</color>
+    <color name="widget_buy_bg">#5B2FE0</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_ripple">#335B2FE0</color>
+</resources>
