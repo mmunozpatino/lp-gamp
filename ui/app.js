@@ -5,7 +5,7 @@ import {
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
   statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions, NO_BRAND, brandFromOpenFoodFacts, brandKey, brandName,
   brandOfCode, brandsOf, cleanBrand, hasBrands, useChoices, addToListPlan, listCandidates, listLineOf, listedProducts,
-  daysText, durationStats, logOf, logText,
+  daysText, durationStats, logOf, logText, historyDays, FROM_TEXT,
 } from './pantry.js';
 import { NOTIFY_TYPES } from './notify.js';
 import * as push from './push.js';
@@ -278,13 +278,13 @@ const withBrand = (product, brand) => (brand?.key ? `${product.name} ${brand.nam
  * Suma o resta una unidad, con aviso y "Deshacer". Devuelve el cambio (o null si no cambió). `brand`: { key, name }
  * (key null = sin marca); sin decirla, al sumar va a sin marca y al restar se pregunta de cuál si hay varias.
  */
-async function change(pantry, productId, delta, { toast = true, brand } = {}) {
+async function change(pantry, productId, delta, { toast = true, brand, from = null } = {}) {
   const product = productById(productId);
   if (brand === undefined) {
     brand = delta < 0 && product ? await askBrand(product) : null;
     if (brand === undefined) return null;
   }
-  const result = await db.changeStock(pantry, productId, delta, brand?.key ? brand : null);
+  const result = await db.changeStock(pantry, productId, delta, brand?.key ? brand : null, from);
   if (!result) {
     if (toast) showToast(`${product?.name ?? 'Eso'} ya está en 0.`);
     return null;
@@ -511,6 +511,7 @@ function render() {
   renderMoves();
   if ($('#build-dialog').open) renderBuild();
   if ($('#product-dialog').open) { renderProductList(); renderProductHistory(); }
+  if ($('#history-dialog').open) renderProductLog();
   if ($('#past-dialog').open) renderPast();
   if ($('#pantries-dialog').open) renderPantries();
   if ($('#pantry-dialog').open) renderPantry();
@@ -624,9 +625,9 @@ function logMove(productId, delta, note = '', brand = null) {
 }
 
 /** Usar o comprar una unidad. `brand` como en change(): sin decirla, al usar se pregunta si hay varias. */
-async function moveOne(productId, brand) {
+async function moveOne(productId, brand, from = null) {
   const delta = moveMode === 'use' ? -1 : 1;
-  const result = await change(movePantry, productId, delta, { brand });
+  const result = await change(movePantry, productId, delta, { brand, from });
   if (!result) return null;
   const note = moveMode === 'use' && statusOf(result.next.units, result.next.min) !== 'ok'
     ? (result.next.units === 0 ? 'Se terminó: va a la lista del super.' : 'Queda poco: va a la lista del super.')
@@ -677,7 +678,7 @@ async function buyFromElsewhere(other, barcode = null) {
   const brands = Object.fromEntries(Object.entries(other.brands ?? {}).map(([key, b]) => [key, { name: b.name ?? key, units: 0, codes: b.codes ?? [] }]));
   const key = barcode ? brandOfCode(other, barcode) : null;
   if (key) brands[key].units = 1;
-  const id = await db.createItem(movePantry, { name: other.name, category: other.category ?? '', barcodes, units: 1, min: other.min ?? DEFAULT_MIN, brands });
+  const id = await db.createItem(movePantry, { name: other.name, category: other.category ?? '', barcodes, units: 1, min: other.min ?? DEFAULT_MIN, brands, from: barcode ? 'escaner' : null });
   logMove(id, 1, `Nuevo en ${pantryById(movePantry)?.name}.`, key ? { key, name: brands[key].name } : null);
   renderMoves();
   return id;
@@ -956,7 +957,7 @@ function scanned(product, result) {
 async function moveSame(product, code, brandText = '') {
   const brand = db.brandRef(brandText);
   await db.addBarcode(movePantry, product.id, code, brand);
-  scanned(product, await moveOne(product.id, brand ?? { key: null, name: NO_BRAND }));
+  scanned(product, await moveOne(product.id, brand ?? { key: null, name: NO_BRAND }, 'escaner'));
 }
 
 /**
@@ -968,7 +969,7 @@ async function handleCode(code) {
   if (product) {
     // Escaneado: de la marca de ese código (sin preguntar), o sin marca.
     const key = brandOfCode(product, code);
-    scanned(product, await moveOne(product.id, { key, name: brandName(product, key) }));
+    scanned(product, await moveOne(product.id, { key, name: brandName(product, key) }, 'escaner'));
     return;
   }
   // Lo conoce otra alacena: al comprar, se suma a esta; al usar, no hay de dónde descontar.
@@ -1179,9 +1180,49 @@ function renderProductHistory() {
         el('strong', { class: 'fact-value' }, value),
         note ? el('span', { class: 'fact-note' }, note) : null)))
       : el('p', { class: 'hint' }, 'Todavía no hay datos suficientes. Se van juntando con cada compra y cada uso.'),
-    log.length ? el('ul', { class: 'history-log' }, log.slice(0, 6).map((entry) => el('li', { class: entry.delta > 0 ? 'buy' : 'use' },
+    // Todo lo que pasó va en su propia pantalla (puede ser muy largo); acá, solo lo último.
+    log.length ? el('button', { type: 'button', class: 'history-open', onclick: () => openHistory(product.id) },
+      el('span', { class: 'history-open-text' },
+        el('span', { class: 'history-open-title' }, 'Ver el historial'),
+        el('span', { class: 'history-open-last' }, `Lo último: ${logText(log[0], product, pantry, user?.uid)}`)),
+      icon('next')) : null);
+}
+
+// ---------- Historial de un producto ----------
+
+let historyOf = null; // { productId, filter }
+
+function openHistory(productId) {
+  historyOf = { productId, filter: 'all' };
+  renderProductLog();
+  openDialog($('#history-dialog'));
+}
+
+/** Por día, del más nuevo al más viejo, con la hora y de dónde vino. Todo / Compras / Usos. */
+function renderProductLog() {
+  const product = historyOf && productById(historyOf.productId);
+  if (!product) {
+    if ($('#history-dialog').open) $('#history-dialog').close();
+    return;
+  }
+  const pantry = pantryById(product.pantry);
+  $('#history-product').textContent = `${product.name}, en ${pantry?.name ?? ''}`;
+  $('#history-filters').replaceChildren(...[['all', 'Todo'], ['buy', 'Compras'], ['use', 'Usos']].map(([key, label]) => el('button', {
+    type: 'button', role: 'radio', class: 'chip', 'aria-checked': String(historyOf.filter === key),
+    onclick: () => { historyOf.filter = key; renderProductLog(); },
+  }, label)));
+  const days = historyDays(product, historyOf.filter);
+  const now = Date.now();
+  $('#history-days').replaceChildren(...(days.length ? days.flatMap(({ title, entries }) => [
+    el('h3', { class: 'section-title' }, title),
+    el('div', { class: 'rows' }, entries.map((entry) => el('div', { class: `row history-row ${entry.delta > 0 ? 'buy' : 'use'}` },
       el('span', { class: 'log-sign', 'aria-hidden': 'true' }, entry.delta > 0 ? '+' : '−'),
-      logText(entry, product, pantry, user?.uid)))) : null);
+      el('span', { class: 'row-main' },
+        // Sin el "hoy" / "ayer" del final: ya lo dice el título del día.
+        el('span', { class: 'row-name' }, logText(entry, product, pantry, user?.uid, now).replace(/ (hoy|ayer|el .+)$/, '')),
+        entry.from && FROM_TEXT[entry.from] ? el('span', { class: 'row-sub' }, FROM_TEXT[entry.from]) : null),
+      el('span', { class: 'history-time' }, formatTime(entry.at))))),
+  ]) : [el('p', { class: 'hint' }, historyOf.filter === 'all' ? 'Todavía no hay nada.' : historyOf.filter === 'buy' ? 'Todavía no hay compras.' : 'Todavía no hay usos.')]));
 }
 
 function openProduct(productId, pantry) {
@@ -1848,8 +1889,8 @@ async function finishCurrent(add) {
     for (const line of bought) {
       let item = line.product ? data.items.find((i) => i.id === line.product && i.pantry === pantryId) : null;
       item ??= findSame(data, line.name, pantryId);
-      if (item) await db.changeStock(pantryId, item.id, line.qty);
-      else await db.createItem(pantryId, { name: line.name, category: typeOf(line.name)?.category ?? '', units: line.qty });
+      if (item) await db.changeStock(pantryId, item.id, line.qty, null, 'lista');
+      else await db.createItem(pantryId, { name: line.name, category: typeOf(line.name)?.category ?? '', units: line.qty, from: 'lista' });
     }
   }
   await db.finishList(pantryId, list.id, add);

@@ -978,10 +978,15 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .fact-label { font-size: 0.75rem; color: var(--muted); }
 .fact-value { font: 1.15rem/1.15 var(--serif); color: var(--accent-text); }
 .fact-note { font-size: 0.72rem; color: var(--muted); }
-.history-log { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; }
-.history-log li { display: flex; align-items: center; gap: 8px; }
-.log-sign { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-weight: 700; font-size: 0.8rem; color: #fff; background: var(--accent); }
-.history-log li.buy .log-sign { background: var(--ok); }
+.history-open { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; padding: 8px 2px 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); text-align: left; }
+.history-open-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.history-open-title { font-weight: 600; color: var(--accent-text); }
+.history-open-last { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-sign { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; color: #fff; background: var(--accent); }
+.history-row.buy .log-sign { background: var(--ok); }
+.history-row { gap: 12px; }
+.history-time { flex: none; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#history-days .section-title { margin-top: 16px; color: var(--muted); }
 .product-list[hidden] { display: none; }
 .add-to-list { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--accent-text); font-size: 0.95rem; font-weight: 700; text-align: left; }
 .add-to-list .si { width: 20px; height: 20px; }

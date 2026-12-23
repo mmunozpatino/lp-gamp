@@ -299,7 +299,7 @@ async function addPurchase(store, data, args, lookup) {
   if (item) {
     const write = brandWrite({ path: path(item.id), increments: { units: qty } }, item, brand, qty, code);
     // Al historial del producto, como en la app (de ahí sale cada cuánto se compra).
-    (write.unions ??= {}).log = [logEntry({ at: Date.now(), delta: qty, by: store.uid, brand: brand?.key ?? null })];
+    (write.unions ??= {}).log = [logEntry({ at: Date.now(), delta: qty, by: store.uid, brand: brand?.key ?? null, from: 'asistente' })];
     if (code && !byCode) (write.unions ??= {}).barcodes = [code];
     const [result] = await store.commit([write]);
     const after = { ...item, units: result.units, brands: { ...item.brands, ...(brand?.key ? { [brand.key]: { name: brand.name, units: result[`brands.${brand.key}.units`] } } : {}) } };
@@ -314,7 +314,7 @@ async function addPurchase(store, data, args, lookup) {
   const id = newId();
   const doc = { pantry: pantry.id, name: finalName, category, barcodes: code ? [code] : [], units: qty, min: DEFAULT_MIN, uses: 0, createdAt: Date.now() };
   if (brand?.key) doc.brands = { [brand.key]: { name: brand.name, units: qty, codes: code ? [code] : [] } };
-  doc.log = [logEntry({ at: Date.now(), delta: qty, by: store.uid, brand: brand?.key ?? null })];
+  doc.log = [logEntry({ at: Date.now(), delta: qty, by: store.uid, brand: brand?.key ?? null, from: 'asistente' })];
   await store.commit([{ path: path(id), mustNotExist: true, set: doc }]);
   return `${label(finalName)} no estaba en ${pantry.name}: lo di de alta${category ? ` en ${category}` : ''} con ${unitsText(qty)}.`;
 }
@@ -347,7 +347,7 @@ async function useUnits(store, data, args, lookup) {
   if (!available) return `${item.name} ya está en 0 en ${pantry.name}.`;
   const used = Math.min(available, qty);
   const write = brandWrite({ path: `pantries/${pantry.id}/items/${item.id}`, increments: { units: -used, uses: used } }, item, from, -used, null);
-  (write.unions ??= {}).log = [logEntry({ at: Date.now(), delta: -used, by: store.uid, brand: from.key })];
+  (write.unions ??= {}).log = [logEntry({ at: Date.now(), delta: -used, by: store.uid, brand: from.key, from: 'asistente' })];
   if (code && !byCode) (write.unions ??= {}).barcodes = [code];
   const [result] = await store.commit([write]);
   let left = result.units;

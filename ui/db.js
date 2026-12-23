@@ -83,7 +83,7 @@ const union = (...values) => ({ __op: 'union', values });
 const remove = (...values) => ({ __op: 'remove', values });
 const drop = () => ({ __op: 'delete' });
 /** Un renglón para el historial del producto (compra o uso), de quien entró. */
-const logged = (delta, brand = null) => union(logEntry({ at: Date.now(), delta, by: me?.uid, brand }));
+const logged = (delta, brand = null, from = null) => union(logEntry({ at: Date.now(), delta, by: me?.uid, brand, from }));
 
 // Una escritura: { type: 'set' | 'update' | 'delete', pantry, item?, list?, doc? }. Sin `item` ni `list`, es la alacena.
 
@@ -464,14 +464,14 @@ export function declineInvite(pantryId) {
  * Crea un producto en la alacena. Devuelve su id. `units` es el total; `brands` ({ clave: { name, units, codes } })
  * dice cuántas son de cada marca (el resto, sin marca).
  */
-export async function createItem(pantry, { name, category = '', barcodes = [], units = 0, min = DEFAULT_MIN, brands = null }) {
+export async function createItem(pantry, { name, category = '', barcodes = [], units = 0, min = DEFAULT_MIN, brands = null, from = null }) {
   const id = newId();
   const codes = [...new Set(barcodes.map(cleanBarcode).filter(Boolean))];
   const doc = { pantry, name: cleanName(name), category, barcodes: codes, units, min, uses: 0, createdAt: Date.now() };
   if (brands && Object.keys(brands).length) doc.brands = brands;
   if (units > 0) {
     const keys = Object.entries(brands ?? {}).filter(([, b]) => b.units > 0).map(([k]) => k);
-    doc.log = [logEntry({ at: Date.now(), delta: units, by: me?.uid, brand: keys.length === 1 ? keys[0] : null })];
+    doc.log = [logEntry({ at: Date.now(), delta: units, by: me?.uid, brand: keys.length === 1 ? keys[0] : null, from })];
   }
   await write([{ type: 'set', pantry, item: id, doc }]);
   if (units > 0) activity(pantry, changeEvent(null, doc));
@@ -534,12 +534,12 @@ export async function restoreItem(previous) {
  * nada (usar algo que ya está en 0). Al usar una marca que está en 0, sale de lo sin marca o de otra (ver useFrom).
  * Escribe sumas y no el total, así no pisa lo que cargó otra persona a la vez; el total y la marca, juntos.
  */
-export async function changeStock(pantry, id, delta, brand = null) {
+export async function changeStock(pantry, id, delta, brand = null, from = null) {
   const previous = itemById(pantry, id);
   if (!previous) return null;
   const { key, units, uses, unitsDelta, usesDelta, changed } = changeBrand(previous, delta, brand?.key ?? null);
   if (!changed) return null;
-  const doc = { units: inc(unitsDelta), log: logged(unitsDelta, key) };
+  const doc = { units: inc(unitsDelta), log: logged(unitsDelta, key, from) };
   if (usesDelta) doc.uses = inc(usesDelta);
   let touched = null;
   if (key) {

@@ -76,11 +76,13 @@ usuaria: nada de dos barras).
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
   la guardan con fecha y precios y llevan a Listas.
 - **Historial: cuánto dura cada cosa** (decisión de la usuaria, 2026-12-22): cada compra y cada uso queda en el
-  producto, en `log: [{ at, delta, by, brand? }]`, con `arrayUnion` en la misma escritura que la suma (app y conector
-  de IA; "Deshacer" vuelve el producto, y su historial, a como estaba; unir dos productos junta sus historiales). Las
-  listas del super terminadas también cuentan como compras. En la ficha del producto, "Cuánto dura": cada cuánto se
-  compra (días de compra, en promedio), cada cuánto se usa una y para cuántos días alcanza lo que hay, y los últimos
-  movimientos (quién y cuándo). Lógica: `durationStats`, `logOf`, `logText` en `ui/pantry.js`. Arrancó en la 0.1.25:
+  producto, en `log: [{ at, delta, by, brand?, from? }]` (`from`: `escaner`, `lista` o `asistente`; a mano, nada), con
+  `arrayUnion` en la misma escritura que la suma (app y conector de IA; "Deshacer" vuelve el producto, y su historial,
+  a como estaba; unir dos productos junta sus historiales). Las listas del super terminadas también cuentan como
+  compras. En la ficha del producto, "Cuánto dura": cada cuánto se compra (días de compra, en promedio), cada cuánto
+  se usa una y para cuántos días alcanza lo que hay, y "Ver el historial" con lo último. El historial entero es una
+  pantalla aparte (`#history-dialog`, decisión de la usuaria: en la ficha quedaba muy cargado): por día, con la hora y
+  de dónde vino, y Todo / Compras / Usos. Lógica: `durationStats`, `logOf`, `logText`, `historyDays` en `ui/pantry.js`. Arrancó en la 0.1.25:
   lo de antes no está (salvo las listas). Sin cambios en `firestore.rules`.
 - **El producto es el tipo; adentro, las marcas** (decisión de la usuaria, 2026-12-15; antes la marca no importaba):
   dos leches de distintas marcas son una fila "Leche" con el total, y al ampliarla (la flechita, solo si tiene alguna
