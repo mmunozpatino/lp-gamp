@@ -107,6 +107,10 @@ usuaria: nada de dos barras).
   `<html>` deja transparente lo necesario). El mismo código dentro de 1,8 s es la misma lectura.
   Cada lectura muestra un aviso grande sobre la cámara (`#scan-flash`, el toast no se ve mientras escanea): +1 en
   albahaca al comprar, −1 en violeta al usar, en tomate si no se cargó nada, con el producto, la marca y cuántas hay ahora.
+- Widget de Android (pedido de la usuaria, 2026-12-23: chico y lindo): 2x1, dos botones, Usé y Compré, que abren la app
+  directo en el escáner. `ScanWidget.java` (sin datos, no se actualiza) abre `MainActivity` con una acción; `LpWidgetPlugin`
+  la guarda hasta que la pantalla la toma (`takeWidget` / `openFromWidget` en `ui/app.js`: espera la sesión y la alacena, y
+  cierra lo que haya abierto). Novedades y actualización esperan a que termine de escanear (`whenNotMoving`).
 - Login en Android: `@capacitor-firebase/authentication` con `skipNativeAuth` (selector de cuentas de Android) y el
   token se pasa al SDK web de Firebase. En la web, la ventana de Google.
 - `ui/vendor/lib.js`: Firebase, Capacitor y los dos plugins en un archivo (`npm run vendor`, con esbuild). Se commitea;
@@ -124,7 +128,8 @@ usuaria: nada de dos barras).
 - `npm test`: lógica de `ui/pantry.js` y `version.json`.
 - `npm run dev`: la pantalla en http://localhost:5180 (en modo de prueba si no hay configuración de Firebase).
 - `npm run apk`: APK en `dist\LP Gamp.apk`. **Gradle solo corre desde una pestaña del panel Terminal.**
-- "Atrás" de Android: cada diálogo agrega un paso al historial y `MainActivity` hace `goBack()` si se puede.
+- "Atrás" de Android: cada diálogo agrega un paso al historial y `MainActivity` hace `history.back()` si hay alguno (no
+  `goBack()`: saltea los pasos agregados sin un toque en la página, como el escáner abierto desde el widget).
 
 ## LP Gamp para asistentes de IA (servidor MCP, `mcp/`)
 Un conector para que cualquier asistente de IA que acepte servidores MCP remotos (Claude, ChatGPT, Cursor…) vea las

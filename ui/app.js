@@ -899,6 +899,60 @@ function onScanned(raw) {
 $('#scan-start').addEventListener('click', startScan);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopScan(); });
 
+// ---------- El widget de la pantalla de inicio (Android) ----------
+// Sus botones, Usé y Compré, abren la app directo en el escáner (ScanWidget.java y LpWidgetPlugin.java).
+
+let widgetMode = null; // 'use' o 'buy': lo que se tocó y todavía no se abrió
+let openingWidget = false;
+
+/** ¿Se tocó el widget? Al abrir la app y cada vez que llega un toque con la app ya abierta. */
+async function takeWidget() {
+  if (!db.isNative()) return;
+  try {
+    const { mode } = await window.Capacitor.nativePromise('LpWidget', 'take', {});
+    if (mode === 'use' || mode === 'buy') widgetMode = mode;
+  } catch (error) {
+    console.error('Widget', error);
+  }
+  openFromWidget();
+}
+
+/** Abre el escáner apenas se pueda: con la sesión iniciada, la alacena cargada y la app a la vista. */
+async function openFromWidget() {
+  if (!widgetMode || openingWidget || !user || $('#app-view').hidden || !pantryById(pantryId) || document.visibilityState !== 'visible') return;
+  openingWidget = true;
+  try {
+    await stopScan();
+    // Si ya estaba cargando lo mismo, sigue ahí, con lo que llevaba cargado.
+    if (!(dialogStack.at(-1)?.id === 'move-dialog' && moveMode === widgetMode)) {
+      for (const dialog of [...dialogStack].reverse()) dialog.close();
+      // Cerrar termina un instante después (vuelve un paso en el historial por cada diálogo).
+      for (let i = 0; i < 40 && (dialogStack.length || pendingBacks > 0); i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+      moveLog = [];
+      movePantry = pantryId;
+      openMove(widgetMode);
+    }
+    widgetMode = null;
+    await startScan();
+  } finally {
+    openingWidget = false;
+  }
+}
+
+const widgetTaken = takeWidget();
+window.addEventListener('lpWidget', takeWidget);
+document.addEventListener('visibilitychange', openFromWidget);
+
+/** Las ventanas que se abren solas (novedades, actualización) esperan a que termine de escanear. */
+const afterMove = [];
+function whenNotMoving(show) {
+  if (widgetMode || openingWidget || $('#move-dialog').open) afterMove.push(show);
+  else show();
+}
+$('#move-dialog').addEventListener('close', () => {
+  setTimeout(() => afterMove.splice(0).forEach(whenNotMoving), 300);
+});
+
 /** Mientras se averigua qué es un código nuevo no se leen otros. */
 let lookingUp = false;
 
@@ -2319,7 +2373,7 @@ async function checkUpdates({ manual = false } = {}) {
       availableTag = tag;
       $('#install-update').hidden = false;
       setUpdateStatus(`Hay una versión nueva: ${versionOf(tag)}.`);
-      if (!$('#update-dialog').open && (manual || load(KEYS.dismissed) !== tag)) showUpdateDialog(tag, notes);
+      if (!$('#update-dialog').open && (manual || load(KEYS.dismissed) !== tag)) whenNotMoving(() => showUpdateDialog(tag, notes));
     } else {
       availableTag = null;
       $('#install-update').hidden = true;
@@ -2436,7 +2490,7 @@ async function setupNews() {
   if ((!seen || isNewer(buildInfo.version, seen)) && changes.length && db.isNative()) {
     $('#news-dialog-body').replaceChildren(el('p', { class: 'hint' }, `Versión ${buildInfo.version}`), ...changeList(changes));
     $('#news-dialog').addEventListener('close', () => save(KEYS.newsSeen, buildInfo.version), { once: true });
-    openDialog($('#news-dialog'));
+    whenNotMoving(() => openDialog($('#news-dialog')));
   } else if (!seen || !db.isNative()) {
     save(KEYS.newsSeen, buildInfo.version);
   }
@@ -2447,6 +2501,7 @@ async function setupNews() {
 db.subscribe((next) => {
   data = next;
   render();
+  openFromWidget();
 });
 
 let appStarted = false;
@@ -2507,11 +2562,13 @@ db.start(async (signedIn) => {
   $('#demo-banner').hidden = !user.demo;
   showView('app');
   showTab(tab);
+  openFromWidget();
   push.start(openFromNotification).catch((error) => console.error('Notificaciones', error));
   if (!appStarted) {
     appStarted = true;
     (async () => {
       buildInfo = await loadBuildInfo();
+      await widgetTaken;
       await setupNews();
       checkUpdates();
       setInterval(() => checkUpdates(), UPDATE_EVERY);
