@@ -1637,7 +1637,21 @@ function renderInvitations() {
 // ---------- Lista del super ----------
 
 /** Armar una lista nueva: lo que falta, con su cantidad, y lo que se agregue a mano. */
-let build = null; // { lines: [{ key, name, product, qty, on, status, units }], browse }
+let build = null; // { lines: [{ key, name, product, qty, on, status, units }], open: Set de secciones abiertas }
+
+/**
+ * Las secciones de "Nueva lista": lo que falta (abierto y ya marcado), el resto de la alacena según cuántas quedan
+ * (plegado) y lo anotado que no está en la alacena.
+ */
+const BUILD_SECTIONS = [
+  ['out', 'Sin stock'],
+  ['low', 'Queda poco'],
+  ['one', 'Queda 1'],
+  ['two', 'Quedan 2'],
+  ['more', 'Quedan 3 o más'],
+  ['extra', 'Además'],
+];
+const sectionOf = (line) => (line.status !== 'ok' ? line.status : line.units <= 1 ? 'one' : line.units === 2 ? 'two' : 'more');
 
 function openBuild() {
   if (openList(data, pantryId)) {
@@ -1645,10 +1659,14 @@ function openBuild() {
     return;
   }
   const { out, low } = listSuggestions(data, pantryId);
+  const rest = itemsOf(data, pantryId).filter((i) => i.status === 'ok');
   build = {
-    lines: [...out, ...low].map((i) => ({ key: i.product.id, name: i.product.name, product: i.product.id, qty: i.qty, on: true, status: i.status, units: i.units })),
-    // Si no falta nada, abajo se ofrece toda la alacena, para armarla con toques sin buscar.
-    browse: !out.length && !low.length,
+    lines: [
+      ...[...out, ...low].map((i) => ({ key: i.product.id, name: i.product.name, product: i.product.id, qty: i.qty, on: true, status: i.status, units: i.units })),
+      ...rest.map((i) => ({ key: i.product.id, name: i.product.name, product: i.product.id, qty: 1, on: false, status: 'ok', units: i.units }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })),
+    ],
+    open: new Set(['out', 'low', 'extra']),
   };
   $('#build-search').value = '';
   renderBuild();
@@ -1657,7 +1675,8 @@ function openBuild() {
 
 function buildRow(line) {
   const sub = line.status === 'out' ? 'Sin stock' : line.status === 'low' ? `Queda${line.units === 1 ? '' : 'n'} ${line.units}`
-    : line.product ? (line.units ? unitsText(line.units) : 'Sin stock') : 'No está en la alacena';
+    : line.status === 'ok' ? (sectionOf(line) === 'more' ? `Quedan ${line.units}` : null)
+      : line.product ? (line.units ? unitsText(line.units) : 'Sin stock') : 'No está en la alacena';
   const step = (n) => { line.qty = Math.max(1, Math.min(99, line.qty + n)); renderBuild(); };
   return el('div', { class: `row build-line${line.on ? ' on' : ''}` },
     el('button', {
@@ -1666,8 +1685,9 @@ function buildRow(line) {
     }, icon('check')),
     el('div', { class: 'row-main' },
       el('span', { class: 'row-name' }, line.name),
-      el('span', { class: `row-sub ${line.status}` }, sub)),
-    el('div', { class: 'stepper' },
+      sub ? el('span', { class: `row-sub ${line.status}` }, sub) : null),
+    // La cantidad, solo para lo que se lleva.
+    !line.on ? null : el('div', { class: 'stepper' },
       el('button', { type: 'button', 'aria-label': `Uno menos de ${line.name}`, onclick: () => step(-1) }, '−'),
       el('span', { class: 'n' }, String(line.qty)),
       el('button', { type: 'button', 'aria-label': `Uno más de ${line.name}`, onclick: () => step(1) }, '+')));
@@ -1677,12 +1697,24 @@ function renderBuild() {
   if (!build) return;
   $('#build-pantry').textContent = pantryById(pantryId)?.name ?? '';
   $('#build-date').textContent = formatDay(Date.now());
-  const groups = [['out', 'Sin stock'], ['low', 'Queda poco'], ['extra', 'Además']]
-    .map(([status, title]) => [title, build.lines.filter((l) => l.status === status)])
-    .filter(([, lines]) => lines.length);
-  $('#build-lines').replaceChildren(...(groups.length
-    ? groups.flatMap(([title, lines]) => [el('h3', { class: 'section-title' }, title), el('div', { class: 'rows' }, lines.map(buildRow))])
-    : [el('p', { class: 'hint' }, 'No falta nada en la alacena. Tocá abajo lo que quieras comprar, o buscalo.')]));
+  const groups = BUILD_SECTIONS
+    .map(([key, title]) => ({ key, title, lines: build.lines.filter((l) => sectionOf(l) === key) }))
+    .filter((g) => g.lines.length);
+  const missing = build.lines.some((l) => l.status === 'out' || l.status === 'low');
+  $('#build-lines').replaceChildren(...[
+    missing || !groups.length ? null : el('p', { class: 'hint' }, 'No falta nada en la alacena. Abrí una sección y marcá lo que quieras comprar, o buscalo arriba.'),
+    ...groups.map(({ key, title, lines }) => {
+      const open = build.open.has(key);
+      const on = lines.filter((l) => l.on).length;
+      return el('section', { class: `group build-group${open ? '' : ' closed'}` },
+        el('button', {
+          type: 'button',
+          class: 'group-head',
+          'aria-expanded': String(open),
+          onclick: () => { if (open) build.open.delete(key); else build.open.add(key); renderBuild(); },
+        }, icon('chevron'), el('span', { class: 'group-name' }, title), el('span', { class: 'group-count' }, `${on} de ${lines.length}`)),
+        el('div', { class: 'rows' }, lines.map(buildRow)));
+    })].filter(Boolean));
   renderBuildResults();
   const count = build.lines.filter((l) => l.on).length;
   $('#build-create').textContent = count ? `Crear lista con ${count} ${count === 1 ? 'cosa' : 'cosas'}` : 'Crear lista';
@@ -1698,13 +1730,14 @@ const productNamed = (name) => data.items.find((i) => i.pantry === pantryId && n
  */
 function renderBuildResults() {
   const text = $('#build-search').value.trim();
-  const taken = build.lines.map((l) => l.product).filter(Boolean);
-  const found = text ? listCandidates(data, pantryId, text, taken)
-    : build.browse ? itemsOf(data, pantryId).filter((i) => !taken.includes(i.product.id)) : [];
+  // Lo que ya se lleva no aparece; tocar algo de la alacena lo marca y abre su sección, para verlo.
+  const taken = build.lines.filter((l) => l.on).map((l) => l.product).filter(Boolean);
+  const found = text ? listCandidates(data, pantryId, text, taken) : [];
   const add = (line) => {
     const known = line.product && build.lines.find((l) => l.product === line.product);
     if (known) known.on = true;
     else build.lines.push({ key: `extra${Date.now()}`, qty: 1, on: true, status: 'extra', ...line });
+    build.open.add(sectionOf(known ?? { status: 'extra' }));
     $('#build-search').value = '';
     renderBuild();
   };
