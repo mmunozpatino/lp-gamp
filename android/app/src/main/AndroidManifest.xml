@@ -24,6 +24,19 @@
 
         </activity>
 
+        <!-- El widget: Usé y Compré, con el escáner directo. -->
+        <receiver
+            android:name=".ScanWidget"
+            android:label="@string/widget_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_scan" />
+        </receiver>
+
         <!-- Notificaciones push (Firebase Cloud Messaging): ícono chico, color y canal por defecto. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
