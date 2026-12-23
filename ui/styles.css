@@ -954,6 +954,9 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .list-footer .hint { margin-top: 10px; font-size: 0.8rem; }
 
 .build-line .row-main { padding: 2px 0; }
+.build-group { margin-top: 10px; }
+.build-group .group-name { font-size: 1.1rem; }
+.build-line:not(.on) { min-height: 52px; }
 .build-line:not(.on) .row-name { color: var(--muted); }
 
 /* Sumar a la lista nueva lo que se busca en la alacena */
@@ -968,6 +971,25 @@ html.scanning dialog:not(#move-dialog) { background: var(--bg); }
 .row-name .in-list { width: 22px; height: 22px; margin-left: 6px; border-radius: 50%; background: var(--ok-soft); vertical-align: -3px; }
 .row-name .in-list .si { width: 14px; height: 14px; }
 .product-list { padding: 12px 16px; }
+/* Cuánto dura: tres datos grandes y lo último que pasó. */
+.product-history { padding: 14px 16px; }
+.product-history[hidden] { display: none; }
+.product-history .hint { margin: 0; }
+.history-title { margin: 0 0 10px; font: 1.05rem/1.2 var(--serif); }
+.history-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.history-fact { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: var(--card-2); }
+.fact-label { font-size: 0.75rem; color: var(--muted); }
+.fact-value { font: 1.15rem/1.15 var(--serif); color: var(--accent-text); }
+.fact-note { font-size: 0.72rem; color: var(--muted); }
+.history-open { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; padding: 8px 2px 0; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--muted); text-align: left; }
+.history-open-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.history-open-title { font-weight: 600; color: var(--accent-text); }
+.history-open-last { font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-sign { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; color: #fff; background: var(--accent); }
+.history-row.buy .log-sign { background: var(--ok); }
+.history-row { gap: 12px; }
+.history-time { flex: none; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#history-days .section-title { margin-top: 16px; color: var(--muted); }
 .product-list[hidden] { display: none; }
 .add-to-list { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0; border: 0; background: transparent; color: var(--accent-text); font-size: 0.95rem; font-weight: 700; text-align: left; }
 .add-to-list .si { width: 20px; height: 20px; }

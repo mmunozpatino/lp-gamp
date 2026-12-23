@@ -3,6 +3,8 @@
 export function fakeStore(uid, docs = {}) {
   const db = structuredClone(docs); // { 'pantries/x': {...}, 'pantries/x/items/y': {...} }
   const commits = [];
+  // Lo que va al historial de cada producto (con la hora, que cambia) se guarda aparte de commits: [{ path, at, delta, by, brand }].
+  const logs = [];
   const children = (path) => Object.entries(db)
     .filter(([key]) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))
     .map(([key, value]) => ({ ...structuredClone(value), id: key.split('/').pop() }));
@@ -17,6 +19,7 @@ export function fakeStore(uid, docs = {}) {
     uid,
     db,
     commits,
+    logs,
     async pantriesOf(who) {
       return children('pantries').filter((p) => (p.members ?? []).includes(who));
     },
@@ -24,7 +27,15 @@ export function fakeStore(uid, docs = {}) {
       return children(path);
     },
     async commit(writes) {
-      commits.push(structuredClone(writes));
+      commits.push(structuredClone(writes).map((write) => {
+        const log = write.unions?.log ?? write.set?.log;
+        for (const entry of log ?? []) logs.push({ path: write.path, ...entry });
+        if (write.unions?.log) {
+          delete write.unions.log;
+          if (!Object.keys(write.unions).length) delete write.unions;
+        }
+        return write;
+      }));
       return writes.map(({ path, set, update, increments, unions, mustNotExist }) => {
         if (mustNotExist && db[path]) throw new Error('ya existe');
         if (!set && !mustNotExist && !db[path]) throw new Error('no existe');

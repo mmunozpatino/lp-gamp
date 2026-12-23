@@ -32,7 +32,7 @@ en zigzag con `mask`). Sin rótulos en mayúsculas ni ` · ` en los textos. En A
   - `pantries/<id>/items/<id>`: los productos de esa alacena: `name`, `category`, `barcodes`, `units`, `min` (avisar
     cuando queden esa cantidad o menos; por defecto 1, desde 2026-12-22: antes era 0 = cuando se termina, y los
     productos que ya lo tienen guardado no cambian), `uses` (de ahí salen los favoritos) y
-    `brands` (ver "Marcas"). El mismo producto en dos alacenas son dos items; un código de barras conocido en otra
+    `brands` (ver "Marcas") y `log` (ver "Historial"). El mismo producto en dos alacenas son dos items; un código de barras conocido en otra
     alacena se copia al comprar.
   - Usar y comprar escriben sumas (`increment`), no el total, para no pisar lo que carga otra persona a la vez (con
     marca, el total y `brands.<clave>.units` en la misma escritura). Si dos usan lo último a la vez y queda en
@@ -68,13 +68,24 @@ usuaria: nada de dos barras).
   super" (si ya está: cuántos, con − y +, y "Sacar de la lista"; se escribe al momento, sin "Guardar"), o mantener
   apretado el producto en Alacena (con "Deshacer"). Si ya está en la lista (y no en el carrito), sube la cantidad; si
   no hay lista en curso, la empieza con ese renglón (igual que `agregar_a_la_lista` del conector). Lo que está en la
-  lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista", "Sumar algo más" busca en toda la
-  alacena (o anota lo que no está); si no falta nada, muestra toda la alacena para sumar con un toque. Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
+  lista en curso lleva un carrito en albahaca al lado del nombre. En "Nueva lista" (decisión de la usuaria, 2026-12-22):
+  arriba el buscador (toda la alacena, o anota lo que no está); después Sin stock y Queda poco, abiertas y ya marcadas,
+  y el resto de la alacena plegado por cuántas quedan (Queda 1, Quedan 2, Quedan 3 o más), cada sección con "N de M"
+  marcadas; la cantidad aparece solo en lo marcado. Lo que se marca buscando abre su sección. Lógica: `listLineOf`, `listedProducts`, `addToListPlan`, `listCandidates`.
 - La lista en curso es una pantalla propia (`#list-dialog`, sin la barra de abajo; "Atrás" vuelve a donde estaba): en
   el super marcar lo que va al carrito (solo con la casilla) y anotar el precio por unidad. La cantidad, con − y + (con
   una sola, el − la saca de la lista, con "Deshacer"); tocar el nombre no hace nada. Al terminar: "Solo
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
   la guardan con fecha y precios y llevan a Listas.
+- **Historial: cuánto dura cada cosa** (decisión de la usuaria, 2026-12-22): cada compra y cada uso queda en el
+  producto, en `log: [{ at, delta, by, brand?, from? }]` (`from`: `escaner`, `lista` o `asistente`; a mano, nada), con
+  `arrayUnion` en la misma escritura que la suma (app y conector de IA; "Deshacer" vuelve el producto, y su historial,
+  a como estaba; unir dos productos junta sus historiales). Las listas del super terminadas también cuentan como
+  compras. En la ficha del producto, "Cuánto dura": cada cuánto se compra (días de compra, en promedio), cada cuánto
+  se usa una y para cuántos días alcanza lo que hay, y "Ver el historial" con lo último. El historial entero es una
+  pantalla aparte (`#history-dialog`, decisión de la usuaria: en la ficha quedaba muy cargado): por día, con la hora y
+  de dónde vino, y Todo / Compras / Usos. Lógica: `durationStats`, `logOf`, `logText`, `historyDays` en `ui/pantry.js`. Arrancó en la 0.1.25:
+  lo de antes no está (salvo las listas). Sin cambios en `firestore.rules`.
 - **El producto es el tipo; adentro, las marcas** (decisión de la usuaria, 2026-12-15; antes la marca no importaba):
   dos leches de distintas marcas son una fila "Leche" con el total, y al ampliarla (la flechita, solo si tiene alguna
   marca) se ve cuántas hay de cada marca, cada una con su − y su +, y "+ Otra marca".

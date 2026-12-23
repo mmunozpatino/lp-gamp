@@ -243,3 +243,17 @@ test('record_usage: con el código de una marca que está en 0, sale de lo que h
   assert.deepEqual(store.commits.at(-1), [{ path: 'pantries/casa/items/leche', increments: { units: -1, uses: 1 } }]);
   assert.match(await run(store, 'record_usage', { pantry: 'Casa', barcode: '7790742000017', quantity: 5 }), /Leche La Serenísima en Casa: −2 \(había 2 unidades de La Serenísima, descontaste esas\), se terminó/);
 });
+
+test('add_purchase y record_usage quedan en el historial del producto (quién, cuánto, de qué marca y cuándo)', async () => {
+  const store = fakeStore('yo', sampleDocs());
+  const before = Date.now();
+  await run(store, 'add_purchase', { pantry: 'Casa', product: 'leche', quantity: 2 });
+  await run(store, 'record_usage', { pantry: 'Casa', product: 'leche' });
+  await run(store, 'add_purchase', { pantry: 'Casa', product: 'fideos', quantity: 3 });
+  const [buy, use, created] = store.logs;
+  assert.deepEqual([buy.path, buy.delta, buy.by], ['pantries/casa/items/leche', 2, 'yo']);
+  assert.deepEqual([use.path, use.delta, use.by], ['pantries/casa/items/leche', -1, 'yo']);
+  assert.equal(created.delta, 3);
+  assert.ok(buy.at >= before);
+  assert.equal(item(store, 'casa/items/leche').log.length, 2);
+});
