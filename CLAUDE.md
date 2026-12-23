@@ -110,7 +110,8 @@ usuaria: nada de dos barras).
 - Widget de Android (pedido de la usuaria, 2026-12-23: chico y lindo): 2x1, dos botones, Usé y Compré, que abren la app
   directo en el escáner. `ScanWidget.java` (sin datos, no se actualiza) abre `MainActivity` con una acción; `LpWidgetPlugin`
   la guarda hasta que la pantalla la toma (`takeWidget` / `openFromWidget` en `ui/app.js`: espera la sesión y la alacena, y
-  cierra lo que haya abierto). Novedades y actualización esperan a que termine de escanear (`whenNotMoving`).
+  cierra lo que haya abierto). Al salir de ese escáner ("Atrás", la flecha o "Listo") se cierra la app, no queda en la
+  alacena (pedido de la usuaria; `scanFromWidget`). Novedades y actualización esperan a que termine de escanear (`whenNotMoving`).
 - Login en Android: `@capacitor-firebase/authentication` con `skipNativeAuth` (selector de cuentas de Android) y el
   token se pasa al SDK web de Firebase. En la web, la ventana de Google.
 - `ui/vendor/lib.js`: Firebase, Capacitor y los dos plugins en un archivo (`npm run vendor`, con esbuild). Se commitea;
