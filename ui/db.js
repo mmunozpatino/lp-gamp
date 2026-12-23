@@ -4,8 +4,9 @@
 //
 // En Firestore:
 //   pantries/<alacena>               { name, owner, members: [uid], people: { uid: { name, email, photo } }, invites: [mail] }
-//   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, brands, createdAt }
+//   pantries/<alacena>/items/<id>    { pantry, name, category, barcodes, units, min, uses, brands, log, createdAt }
 //                                    brands: { <clave>: { name, units, codes } } (ver "Marcas" en pantry.js)
+//                                    log: cada compra y uso [{ at, delta, by, brand? }] (ver "Historial" en pantry.js)
 //   pantries/<alacena>/lists/<id>    listas del super: { pantry, createdAt, createdBy, status, finishedAt, added, items }
 // Cada alacena se comparte por separado: la leen y la editan sus `members` (ver firestore.rules). Invitar es sumar
 // un mail de Google a `invites`; quien entra con ese mail la ve en "Te invitaron" y al aceptar pasa a `members`.
@@ -16,7 +17,7 @@
 import { firebaseConfig } from './firebase-config.js';
 import {
   DEFAULT_MIN, NO_ACCOUNT_DATA_KEY, TEST_MODE_KEY, brandKey, brandOfCode, brandUnits, changeBrand, cleanBarcode, cleanBrand,
-  cleanEmail, cleanName, demoImport, hasDemoData, outdatedPeople, personInfo, storageMode,
+  cleanEmail, cleanName, demoImport, hasDemoData, logEntry, outdatedPeople, personInfo, storageMode,
 } from './pantry.js';
 import { changeEvent } from './notify.js';
 
@@ -81,6 +82,8 @@ const inc = (n) => ({ __op: 'inc', n });
 const union = (...values) => ({ __op: 'union', values });
 const remove = (...values) => ({ __op: 'remove', values });
 const drop = () => ({ __op: 'delete' });
+/** Un renglón para el historial del producto (compra o uso), de quien entró. */
+const logged = (delta, brand = null) => union(logEntry({ at: Date.now(), delta, by: me?.uid, brand }));
 
 // Una escritura: { type: 'set' | 'update' | 'delete', pantry, item?, list?, doc? }. Sin `item` ni `list`, es la alacena.
 
@@ -466,6 +469,10 @@ export async function createItem(pantry, { name, category = '', barcodes = [], u
   const codes = [...new Set(barcodes.map(cleanBarcode).filter(Boolean))];
   const doc = { pantry, name: cleanName(name), category, barcodes: codes, units, min, uses: 0, createdAt: Date.now() };
   if (brands && Object.keys(brands).length) doc.brands = brands;
+  if (units > 0) {
+    const keys = Object.entries(brands ?? {}).filter(([, b]) => b.units > 0).map(([k]) => k);
+    doc.log = [logEntry({ at: Date.now(), delta: units, by: me?.uid, brand: keys.length === 1 ? keys[0] : null })];
+  }
   await write([{ type: 'set', pantry, item: id, doc }]);
   if (units > 0) activity(pantry, changeEvent(null, doc));
   return id;
@@ -532,7 +539,7 @@ export async function changeStock(pantry, id, delta, brand = null) {
   if (!previous) return null;
   const { key, units, uses, unitsDelta, usesDelta, changed } = changeBrand(previous, delta, brand?.key ?? null);
   if (!changed) return null;
-  const doc = { units: inc(unitsDelta) };
+  const doc = { units: inc(unitsDelta), log: logged(unitsDelta, key) };
   if (usesDelta) doc.uses = inc(usesDelta);
   let touched = null;
   if (key) {
@@ -551,7 +558,7 @@ export async function finishStock(pantry, id, key = null) {
   const previous = itemById(pantry, id);
   const left = previous ? brandUnits(previous, key) : 0;
   if (!left) return null;
-  const doc = { units: inc(-left), uses: inc(1) };
+  const doc = { units: inc(-left), uses: inc(1), log: logged(-left, key) };
   if (key) doc[`brands.${key}.units`] = inc(-left);
   await write([{ type: 'update', pantry, item: id, doc }]);
   activity(pantry, changeEvent(previous, { ...previous, units: previous.units - left }));
@@ -586,6 +593,9 @@ export function saveProduct(pantry, id, { name, category, min, none, brands = []
 export function mergeItems(pantry, fromId, toId, { units = 0, brands = [] } = {}) {
   const doc = {};
   if (units) doc.units = inc(units);
+  // El historial también pasa, así no se pierde cuánto dura.
+  const log = itemById(pantry, fromId)?.log;
+  if (Array.isArray(log) && log.length) doc.log = union(...log);
   for (const brand of brands) {
     if (brand.units) doc[`brands.${brand.key}.units`] = inc(brand.units);
     doc[`brands.${brand.key}.name`] = brand.name;

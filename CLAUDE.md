@@ -32,7 +32,7 @@ en zigzag con `mask`). Sin rótulos en mayúsculas ni ` · ` en los textos. En A
   - `pantries/<id>/items/<id>`: los productos de esa alacena: `name`, `category`, `barcodes`, `units`, `min` (avisar
     cuando queden esa cantidad o menos; por defecto 1, desde 2026-12-22: antes era 0 = cuando se termina, y los
     productos que ya lo tienen guardado no cambian), `uses` (de ahí salen los favoritos) y
-    `brands` (ver "Marcas"). El mismo producto en dos alacenas son dos items; un código de barras conocido en otra
+    `brands` (ver "Marcas") y `log` (ver "Historial"). El mismo producto en dos alacenas son dos items; un código de barras conocido en otra
     alacena se copia al comprar.
   - Usar y comprar escriben sumas (`increment`), no el total, para no pisar lo que carga otra persona a la vez (con
     marca, el total y `brands.<clave>.units` en la misma escritura). Si dos usan lo último a la vez y queda en
@@ -75,6 +75,13 @@ usuaria: nada de dos barras).
   una sola, el − la saca de la lista, con "Deshacer"); tocar el nombre no hace nada. Al terminar: "Solo
   terminar" o "Sumar a <alacena> y terminar" (suma lo del carrito; lo que no está en la alacena se da de alta). Las dos
   la guardan con fecha y precios y llevan a Listas.
+- **Historial: cuánto dura cada cosa** (decisión de la usuaria, 2026-12-22): cada compra y cada uso queda en el
+  producto, en `log: [{ at, delta, by, brand? }]`, con `arrayUnion` en la misma escritura que la suma (app y conector
+  de IA; "Deshacer" vuelve el producto, y su historial, a como estaba; unir dos productos junta sus historiales). Las
+  listas del super terminadas también cuentan como compras. En la ficha del producto, "Cuánto dura": cada cuánto se
+  compra (días de compra, en promedio), cada cuánto se usa una y para cuántos días alcanza lo que hay, y los últimos
+  movimientos (quién y cuándo). Lógica: `durationStats`, `logOf`, `logText` en `ui/pantry.js`. Arrancó en la 0.1.25:
+  lo de antes no está (salvo las listas). Sin cambios en `firestore.rules`.
 - **El producto es el tipo; adentro, las marcas** (decisión de la usuaria, 2026-12-15; antes la marca no importaba):
   dos leches de distintas marcas son una fila "Leche" con el total, y al ampliarla (la flechita, solo si tiene alguna
   marca) se ve cuántas hay de cada marca, cada una con su − y su +, y "+ Otra marca".

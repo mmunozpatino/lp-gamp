@@ -5,6 +5,7 @@ import {
   listSummary, matches, nameFromOpenFoodFacts, normalize, openList, parsePrice, pastLists, peopleOf, sortPantries,
   statusOf, summaryOf, typeOf, deletePantryWarning, pantryActions, NO_BRAND, brandFromOpenFoodFacts, brandKey, brandName,
   brandOfCode, brandsOf, cleanBrand, hasBrands, useChoices, addToListPlan, listCandidates, listLineOf, listedProducts,
+  daysText, durationStats, logOf, logText,
 } from './pantry.js';
 import { NOTIFY_TYPES } from './notify.js';
 import * as push from './push.js';
@@ -509,7 +510,7 @@ function render() {
   if ($('#quick-dialog').open) renderQuick();
   renderMoves();
   if ($('#build-dialog').open) renderBuild();
-  if ($('#product-dialog').open) renderProductList();
+  if ($('#product-dialog').open) { renderProductList(); renderProductHistory(); }
   if ($('#past-dialog').open) renderPast();
   if ($('#pantries-dialog').open) renderPantries();
   if ($('#pantry-dialog').open) renderPantry();
@@ -1153,6 +1154,36 @@ function renderProductList() {
       el('button', { type: 'button', 'aria-label': `Una más de ${product.name} en la lista`, onclick: () => step(1) }, '+'))));
 }
 
+/**
+ * En la ficha: cada cuánto se compra, cuánto dura y lo último que pasó (quién compró o usó y cuándo). Sale del
+ * historial del producto y de las listas del super terminadas.
+ */
+function renderProductHistory() {
+  const box = $('#product-history');
+  const product = editing?.productId ? productById(editing.productId) : null;
+  box.hidden = !product;
+  if (!product) return;
+  const stats = durationStats(product, data.lists);
+  const log = logOf(product);
+  const facts = [
+    stats.buyEvery !== null ? ['Lo comprás cada', daysText(stats.buyEvery), `en promedio, en ${stats.buys} compras`] : null,
+    stats.perUnit !== null ? ['Usás una cada', daysText(stats.perUnit), null] : null,
+    stats.lastsFor !== null ? ['Te alcanza para', daysText(stats.lastsFor), `con ${product.units === 1 ? 'la que hay' : `las ${product.units} que hay`}`] : null,
+  ].filter(Boolean);
+  const pantry = pantryById(product.pantry);
+  box.replaceChildren(
+    el('h3', { class: 'history-title' }, 'Cuánto dura'),
+    facts.length
+      ? el('div', { class: 'history-facts' }, facts.map(([label, value, note]) => el('div', { class: 'history-fact' },
+        el('span', { class: 'fact-label' }, label),
+        el('strong', { class: 'fact-value' }, value),
+        note ? el('span', { class: 'fact-note' }, note) : null)))
+      : el('p', { class: 'hint' }, 'Todavía no hay datos suficientes. Se van juntando con cada compra y cada uso.'),
+    log.length ? el('ul', { class: 'history-log' }, log.slice(0, 6).map((entry) => el('li', { class: entry.delta > 0 ? 'buy' : 'use' },
+      el('span', { class: 'log-sign', 'aria-hidden': 'true' }, entry.delta > 0 ? '+' : '−'),
+      logText(entry, product, pantry, user?.uid)))) : null);
+}
+
 function openProduct(productId, pantry) {
   const product = productById(productId);
   const { brands, none } = brandsOf(product);
@@ -1166,6 +1197,7 @@ function openProduct(productId, pantry) {
   $('#product-danger').hidden = false;
   renderProductForm();
   renderProductList();
+  renderProductHistory();
   openDialog($('#product-dialog'));
 }
 
@@ -1178,6 +1210,7 @@ function newProduct({ pantry, name = '', category = '', barcode = null, brand = 
   };
   $('#product-dialog h2').textContent = 'Producto nuevo';
   $('#product-list').hidden = true;
+  $('#product-history').hidden = true;
   $('#product-name').value = name;
   $('#product-name').placeholder = 'Yerba 1 kg';
   $('#product-error').textContent = '';
